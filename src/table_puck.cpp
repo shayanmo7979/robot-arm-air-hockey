@@ -351,7 +351,7 @@ void HumanMallet::Update(double dt, int mouseX, int mouseY, const TableConfig& c
 	// Clamp to human side
 	if (mx < s.radius) mx = s.radius;
 	if (mx > cfg.width - s.radius) mx = cfg.width - s.radius;
-	if (my < cfg.height / 2 + s.radius) my = cfg.height / 2 + s.radius;
+	if (my < cfg.height / 2) my = cfg.height / 2;
 	if (my > cfg.height - s.radius) my = cfg.height - s.radius;
 
 	// Movement step

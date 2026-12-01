@@ -20,7 +20,7 @@ const double TABLE_OY = 50;
 
 struct TableConfig {
 	double width = 520, height = 980, goalWidth = 180;
-	double wallRestitution = 0.9, friction = 0.15, maxPuckSpeed = 2000;
+	double wallRestitution = 0.9, friction = 0.15, maxPuckSpeed = 1800;
 	double puckRadius = 18, malletRadius = 30, malletRestitution = 0.85, maxHumanSpeed = 2400;
 	double restThreshold = 5;
 };
