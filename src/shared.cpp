@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "fssimplewindow.h"
+#include "yssimplesound.h"
 #include "ysglfontdata.h"
 #include "shared.h"
 
@@ -95,7 +96,107 @@ void DrawQuad(double x1, double y1, double x2, double y2,
 	glEnd();
 }
 
+// Shaded top-down mallet. (cx, cy) are in the caller's current drawing coordinates.
+void DrawMallet(double cx, double cy, double r, MalletCol mallet) {
+
+	// 1. Shadow, offset down and right (same for both colors)
+	glColor3ub(150, 150, 150);
+	DrawCircle(cx + r * 0.12, cy + r * 0.12, r);
+
+	if (mallet == BLUE) {
+		// 2. Outer base
+		glColor3ub(0, 0, 110);
+		DrawCircle(cx, cy, r);
+
+		// 3. Rim, shifted toward the light (up-left)
+		glColor3ub(40, 60, 220);
+		DrawCircle(cx - r * 0.03, cy - r * 0.03, r * 0.92);
+
+		// 4. Flat top
+		glColor3ub(0, 0, 160);
+		DrawCircle(cx, cy, r * 0.72);
+
+		// 5. Knob
+		glColor3ub(30, 70, 255);
+		DrawCircle(cx - r * 0.04, cy - r * 0.04, r * 0.40);
+
+		// 6. Knob edge and highlight
+		glColor3ub(0, 30, 170);
+		DrawCircle(cx + r * 0.03, cy + r * 0.03, r * 0.22);
+		glColor3ub(150, 190, 255);
+		DrawCircle(cx - r * 0.10, cy - r * 0.10, r * 0.12);
+	}
+	else {
+		// 2. Outer base
+		glColor3ub(110, 0, 0);
+		DrawCircle(cx, cy, r);
+
+		// 3. Rim
+		glColor3ub(220, 60, 40);
+		DrawCircle(cx - r * 0.03, cy - r * 0.03, r * 0.92);
+
+		// 4. Flat top
+		glColor3ub(160, 0, 0);
+		DrawCircle(cx, cy, r * 0.72);
+
+		// 5. Knob
+		glColor3ub(255, 70, 30);
+		DrawCircle(cx - r * 0.04, cy - r * 0.04, r * 0.40);
+
+		// 6. Knob edge and highlight
+		glColor3ub(170, 30, 0);
+		DrawCircle(cx + r * 0.03, cy + r * 0.03, r * 0.22);
+		glColor3ub(255, 190, 150);
+		DrawCircle(cx - r * 0.10, cy - r * 0.10, r * 0.12);
+	}
+}
+
 // Return a random number in a range between min and max
 double RandRange(double min, double max) {
 	return min + double(rand()) * (max - min) / RAND_MAX;
 }
+
+// Sounds
+static YsSoundPlayer soundPlayer;
+static YsSoundPlayer::SoundData malletHitSnd, wallHitSnd, postHitSnd, goalHumanSnd, goalRobotSnd, winSnd, loseSnd;
+
+static bool LoadOne(YsSoundPlayer::SoundData& snd, const char* path) {
+	if (YSOK != snd.LoadWav(path)) {
+		printf("Sound FAILED to load: %s\n", path);
+		return false;
+	}
+	printf("Sound loaded: %s\n", path);
+	return true;
+}
+
+bool InitSounds() {
+	soundPlayer.MakeCurrent();
+	soundPlayer.Start();
+
+	bool ok = true;
+	ok &= LoadOne(malletHitSnd, "assets/sounds/mallet_hit.wav");
+	ok &= LoadOne(wallHitSnd, "assets/sounds/wall_hit.wav");
+	ok &= LoadOne(postHitSnd, "assets/sounds/post_hit.wav");
+	ok &= LoadOne(goalHumanSnd, "assets/sounds/goal_horn.wav");
+	ok &= LoadOne(goalRobotSnd, "assets/sounds/robot_goal.wav");
+	ok &= LoadOne(winSnd, "assets/sounds/win.wav");
+	ok &= LoadOne(loseSnd, "assets/sounds/lose.wav");
+	return ok;
+}
+
+void PlaySoundForEvent(PhysicsEvent e) {
+	switch (e) {
+	case EV_MALLET_HIT: soundPlayer.PlayOneShot(malletHitSnd); break;
+	case EV_WALL_HIT:   soundPlayer.PlayOneShot(wallHitSnd);   break;
+	case EV_POST_HIT:	soundPlayer.PlayOneShot(postHitSnd);   break;
+	case EV_GOAL_HUMAN: soundPlayer.PlayOneShot(goalHumanSnd); break;
+	case EV_GOAL_ROBOT: soundPlayer.PlayOneShot(goalRobotSnd); break;
+	default: break;
+	}
+}
+
+void PlayWinSound() { soundPlayer.PlayOneShot(winSnd); }
+void PlayLoseSound() { soundPlayer.PlayOneShot(loseSnd); }
+
+void KeepSoundsPlaying() { soundPlayer.KeepPlaying(); }
+void ShutdownSounds() { soundPlayer.End(); }

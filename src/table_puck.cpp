@@ -58,7 +58,7 @@ PhysicsEvent Puck::WallBounce(const TableConfig& cfg, bool goalsOpen) {
 	if (EdgeBounce({ goalLeft, 0 }, cfg) || EdgeBounce({ goalRight, 0 }, cfg) ||
 		EdgeBounce({ goalLeft, cfg.height }, cfg) || EdgeBounce({ goalRight, cfg.height }, cfg))
 	{
-		event = EV_WALL_HIT;
+		event = EV_POST_HIT;
 	}
 
 	// Left check
@@ -170,7 +170,7 @@ PredictResult Puck::PredictLineCrossing(double lineY, double maxTime, const Tabl
 
 		sim.Update(substep, cfg, false);
 		curY = sim.s.pos.y;
-		
+
 		// lineY was crossed in either direction by the puck
 		if ((prevY - lineY) * (curY - lineY) <= 0 && prevY != curY) {
 			p.found = true;
@@ -285,14 +285,7 @@ void HumanMallet::Draw() const {
 	double cx = s.pos.x + TABLE_OX;
 	double cy = s.pos.y + TABLE_OY;
 
-	glColor3ub(0, 0, 255);
-	DrawCircle(cx, cy, s.radius);
-
-	glColor3ub(0, 0, 125);
-	DrawCircle(cx, cy, s.radius * 0.85);
-
-	glColor3ub(0, 0, 255);
-	DrawCircle(cx, cy, s.radius * 0.35);
+	DrawMallet(cx, cy, malletRadius, BLUE)
 }
 
 Physics::Physics() {
@@ -307,7 +300,15 @@ void Physics::ResetPuck(PhysicsEvent lastGoal) {
 	double y = cfg.height / 2;
 	if (lastGoal == EV_GOAL_HUMAN) y = cfg.height * 0.35;   // human scored, robot serves
 	if (lastGoal == EV_GOAL_ROBOT) y = cfg.height * 0.65;   // robot scoreed, human serves
-	puck.Reset({ cfg.width / 2, y }, cfg);
+	Vec2 spawn = { cfg.width / 2, y };
+
+	MalletState hm = human.GetState();
+	double minDist = cfg.puckRadius + cfg.malletRadius + 20;
+	if (Length(hm.pos - spawn) < minDist) {
+		spawn.x = (hm.pos.x < cfg.width / 2) ? cfg.width * 0.75 : cfg.width * 0.25;
+	}
+
+	puck.Reset(spawn, cfg);
 }
 
 PhysicsEvent Physics::Step(double dt, int mouseX, int mouseY, const MalletState& robotMallet) {

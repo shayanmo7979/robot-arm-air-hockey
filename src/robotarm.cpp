@@ -294,12 +294,7 @@ static void DrawBaseMount(Vec2 base) {
 }
 
 static void DrawMallet(Vec2 p, double r) {
-    glColor3ub(255, 0, 0);
-    DrawCircle(p.x, p.y, r);
-    glColor3ub(125, 0, 0);
-    DrawCircle(p.x, p.y, r * 0.85);
-    glColor3ub(255, 0, 0);
-    DrawCircle(p.x, p.y, r * 0.35);
+    DrawMallet(p.x, p.y, r, RED);
 }
 
 static void DrawGripper(Vec2 palm, Vec2 p, Vec2 u, double knobR) {

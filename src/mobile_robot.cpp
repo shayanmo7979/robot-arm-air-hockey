@@ -316,8 +316,5 @@ void MobileRobot::Draw(void) const
     }
 
     // Mallet is drawn on top of the chassis to show the physics contact area.
-    glColor3ub(20, 130, 220);
-    DrawCircle(paddle.pos.x, paddle.pos.y, paddle.radius);
-    glColor3ub(220, 240, 255);
-    DrawCircle(paddle.pos.x, paddle.pos.y, paddle.radius * 0.45);
+    DrawMallet(paddle.pos.x, paddle.pos.y, malletRadius, RED)
 }

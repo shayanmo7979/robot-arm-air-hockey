@@ -18,11 +18,12 @@ const int WINDOW_WID = 750;
 const int WINDOW_HEI = 1200;
 
 const int WIN_SCORE = 7;                    // first to 7 goals wins
-const double GOAL_PAUSE = 1.5;              // seconds the "GOAL!" message stays up before the serve
+const double GOAL_PAUSE = 5.0;              // seconds the "GOAL!" message stays up before the serve
 const double GAME_OVER_PAUSE = 4.0;         // seconds the result stays up before going back to the title
 const int NUM_SUBSTEP = 4;                  // robot + physics sub-steps per frame, so the paddle velocity is smooth
 const double PREDICT_HORIZON = 2.0;         // seconds of puck path the opponent looks ahead
 const double PREDICT_DT = 1.0 / 120.0;      // spacing of the predicted puck samples
+const double SOUND_COOLDOWN = 0.1;          // minimum gap between wall/post hit sounds
 
 const int ARM_OVERHANG = 230;               // room above the table for the arm's elbow
 const int BOTTOM_MARGIN = 30;
@@ -51,7 +52,7 @@ public:
 	OpponentLogic opponent;
 	Crowd crowd;
 
-	Robot *robot = &arm;
+	Robot* robot = &arm;
 	TitleScreen::RobotChoice robotChoice = TitleScreen::ROBOT_ARM;
 	Difficulty difficulty = MEDIUM;
 	bool term = false;
@@ -61,7 +62,8 @@ public:
 	PhysicsEvent lastGoal = EV_NONE;
 	double pauseTimer = 0.0;                // > 0 while a goal message is shown (play is frozen)
 	bool gameOver = false;
-	const char *message = "";
+	const char* message = "";
+	double soundCooldown = 0.0;             // stops wall/post hit sounds from machine-gunning
 
 	GameScreen();
 	void Initialize(TitleScreen::RobotChoice choice, Difficulty level);
@@ -73,9 +75,9 @@ private:
 	void PlayOneStep(double dt);
 	void OnGoal(PhysicsEvent ev);
 	void Serve(void);
-	void DrawMessage(const char *msg) const;
+	void DrawMessage(const char* msg) const;
 	void DrawHud(void) const;
-	void GetLayoutOffset(int &dx, int &dy) const;
+	void GetLayoutOffset(int& dx, int& dy) const;
 	void DrawRink(void) const;
 };
 
@@ -112,6 +114,7 @@ void GameScreen::Initialize(TitleScreen::RobotChoice choice, Difficulty level)
 	pauseTimer = 0.0;
 	gameOver = false;
 	message = "";
+	soundCooldown = 0.0;
 	crowd.Reset();
 	FsPassedTime();
 
@@ -129,43 +132,43 @@ void GameScreen::RunOneStep(void)
 	auto key = FsInkey();
 	if (FSKEY_ESC == key)
 	{
-		term = true; 
+		term = true;
 		return;
 	}
 
 	double dt = (double)FsPassedTime() / 1000.0;
 	if (dt > 0.05) { dt = 0.05; }
 
-	const TableConfig &cfg = physics.GetConfig();
+	const TableConfig& cfg = physics.GetConfig();
 	int wid, hei, dx, dy;
 	FsGetWindowSize(wid, hei);
 	GetLayoutOffset(dx, dy);
 	crowd.Layout(wid, hei, (int)TABLE_OX + dx, (int)TABLE_OY + dy, (int)cfg.width, (int)cfg.height);
 	crowd.Update(dt, physics.GetPuck().s.pos.y, cfg.height);
 
-	if(gameOver)
+	if (gameOver)
 	{
 		// Show the result, then go back to the title (any of SPACE / ENTER also skips the wait)
 		pauseTimer = pauseTimer - dt;
-		if(pauseTimer <= 0.0 || key == FSKEY_SPACE || key == FSKEY_ENTER)
+		if (pauseTimer <= 0.0 || key == FSKEY_SPACE || key == FSKEY_ENTER)
 		{
 			term = true;
 		}
 		return;
 	}
 
-	if(pauseTimer > 0.0)
+	if (pauseTimer > 0.0)
 	{
 		// Goal pause: play is frozen, then the puck is served to whoever was scored on
 		pauseTimer = pauseTimer - dt;
-		if(pauseTimer <= 0.0)
+		if (pauseTimer <= 0.0)
 		{
 			Serve();
 		}
 		return;
 	}
 
-	if(key == FSKEY_R)
+	if (key == FSKEY_R)
 	{
 		// Re-serve a stuck puck (e.g. pushed into a corner): no score change
 		lastGoal = EV_NONE;
@@ -180,6 +183,8 @@ void GameScreen::RunOneStep(void)
 // opponent decision -> robot motion -> puck physics -> events and scoring.
 void GameScreen::PlayOneStep(double dt)
 {
+	soundCooldown -= dt;
+
 	PuckState puck = physics.GetPuck().s;
 	MalletState human = physics.GetHumanState();
 	PuckPath path = PredictPuckPath(puck, physics.GetConfig(), PREDICT_HORIZON, PREDICT_DT);
@@ -198,15 +203,24 @@ void GameScreen::PlayOneStep(double dt)
 
 	// The robot moves in the same sub-steps as the puck, so the paddle velocity the puck sees is right
 	double h = dt / NUM_SUBSTEP;
-	for(int i = 0; i < NUM_SUBSTEP; i++)
+	for (int i = 0; i < NUM_SUBSTEP; i++)
 	{
 		robot->Update(h);
 		PhysicsEvent ev = physics.Step(h, mouseX, mouseY, robot->GetPaddleState());
 		opponent.OnPhysicsEvent(ev);
-		if(ev == EV_GOAL_HUMAN || ev == EV_GOAL_ROBOT)
+		if (ev == EV_GOAL_HUMAN || ev == EV_GOAL_ROBOT)
 		{
 			OnGoal(ev);
 			return;
+		}
+		if (ev == EV_MALLET_HIT)
+		{
+			PlaySoundForEvent(ev);
+		}
+		else if ((ev == EV_WALL_HIT || ev == EV_POST_HIT) && soundCooldown <= 0.0)
+		{
+			PlaySoundForEvent(ev);
+			soundCooldown = SOUND_COOLDOWN;
 		}
 	}
 }
@@ -215,7 +229,7 @@ void GameScreen::PlayOneStep(double dt)
 void GameScreen::OnGoal(PhysicsEvent ev)
 {
 	lastGoal = ev;
-	if(ev == EV_GOAL_HUMAN)
+	if (ev == EV_GOAL_HUMAN)
 	{
 		humanScore++;
 		message = "YOU SCORE!";
@@ -227,14 +241,23 @@ void GameScreen::OnGoal(PhysicsEvent ev)
 	}
 	printf("Goal: You %d - %d Robot\n", humanScore, robotScore);
 
-	if(humanScore >= WIN_SCORE || robotScore >= WIN_SCORE)
+	if (humanScore >= WIN_SCORE)
 	{
 		gameOver = true;
-		message = (humanScore >= WIN_SCORE ? "YOU WIN!" : "ROBOT WINS!");
+		message = "YOU WIN!";
+		PlayWinSound();                 // replaces the goal sound
+		pauseTimer = GAME_OVER_PAUSE;
+	}
+	else if (robotScore >= WIN_SCORE)
+	{
+		gameOver = true;
+		message = "ROBOT WINS!";
+		PlayLoseSound();                // replaces the goal sound
 		pauseTimer = GAME_OVER_PAUSE;
 	}
 	else
 	{
+		PlaySoundForEvent(ev);          // normal goal horn / buzzer
 		pauseTimer = GOAL_PAUSE;
 	}
 	crowd.OnGoal(ev, gameOver);
@@ -256,8 +279,8 @@ void GameScreen::Render(void) const
 
 	int wid, hei;
 	FsGetWindowSize(wid, hei);
-	const int bgTop[3] = {22, 26, 40};
-	const int bgBot[3] = {8, 10, 16};
+	const int bgTop[3] = { 22, 26, 40 };
+	const int bgBot[3] = { 8, 10, 16 };
 	DrawGradientRect(0, 0, wid, hei, bgTop, bgBot);
 	crowd.Draw();
 
@@ -274,7 +297,7 @@ void GameScreen::Render(void) const
 	glPopMatrix();
 
 	DrawHud();
-	if(pauseTimer > 0.0)
+	if (pauseTimer > 0.0)
 	{
 		DrawMessage(message);
 	}
@@ -284,19 +307,19 @@ void GameScreen::Render(void) const
 }
 
 // Shift from layout coordinates to the window:
-void GameScreen::GetLayoutOffset(int &dx, int &dy) const
+void GameScreen::GetLayoutOffset(int& dx, int& dy) const
 {
-	const TableConfig &cfg = physics.GetConfig();
+	const TableConfig& cfg = physics.GetConfig();
 	int wid, hei;
 	FsGetWindowSize(wid, hei);
 
 	int blockWid = (int)cfg.width + PANEL_GAP + PANEL_WID;
 	int tableLeft = (wid - (int)cfg.width) / 2;
-	if(tableLeft + blockWid > wid - SIDE_MARGIN)
+	if (tableLeft + blockWid > wid - SIDE_MARGIN)
 	{
 		tableLeft = wid - SIDE_MARGIN - blockWid;
 	}
-	if(tableLeft < SIDE_MARGIN)
+	if (tableLeft < SIDE_MARGIN)
 	{
 		tableLeft = SIDE_MARGIN;
 	}
@@ -304,7 +327,7 @@ void GameScreen::GetLayoutOffset(int &dx, int &dy) const
 	int blockHei = ARM_OVERHANG + (int)cfg.height + BOTTOM_MARGIN;
 	int tableTop = (hei - blockHei) / 2 + ARM_OVERHANG;
 	int bottomAligned = hei - BOTTOM_MARGIN - (int)cfg.height;
-	if(bottomAligned < tableTop)
+	if (bottomAligned < tableTop)
 	{
 		tableTop = bottomAligned;
 	}
@@ -316,7 +339,7 @@ void GameScreen::GetLayoutOffset(int &dx, int &dy) const
 // Shadow, boards, white playing surface, center circle and dark goal mouths 
 void GameScreen::DrawRink(void) const
 {
-	const TableConfig &cfg = physics.GetConfig();
+	const TableConfig& cfg = physics.GetConfig();
 	double x1 = TABLE_OX, y1 = TABLE_OY;
 	double x2 = TABLE_OX + cfg.width, y2 = TABLE_OY + cfg.height;
 	const double board = 16.0;
@@ -349,7 +372,7 @@ void GameScreen::DrawRink(void) const
 // Score and controls on a "jumbotron" panel to the right of the table
 void GameScreen::DrawHud(void) const
 {
-	const TableConfig &cfg = physics.GetConfig();
+	const TableConfig& cfg = physics.GetConfig();
 	int x = (int)(TABLE_OX + cfg.width) + PANEL_GAP;
 	int y = (int)TABLE_OY + 40;
 
@@ -381,8 +404,8 @@ void GameScreen::DrawHud(void) const
 
 	char winLine[64];
 	snprintf(winLine, sizeof(winLine), "First to %d wins", WIN_SCORE);
-	const char *lines[] = {"Mouse: move mallet", "R: re-serve puck", "ESC: back to title", winLine};
-	for(const char *line : lines)
+	const char* lines[] = { "Mouse: move mallet", "R: re-serve puck", "ESC: back to title", winLine };
+	for (const char* line : lines)
 	{
 		glRasterPos2i(x, y);
 		YsGlDrawFontBitmap12x16(line);
@@ -392,9 +415,9 @@ void GameScreen::DrawHud(void) const
 }
 
 // White box with centered text over the middle of the table
-void GameScreen::DrawMessage(const char *msg) const
+void GameScreen::DrawMessage(const char* msg) const
 {
-	const TableConfig &cfg = physics.GetConfig();
+	const TableConfig& cfg = physics.GetConfig();
 	int cx = (int)(TABLE_OX + cfg.width / 2.0);
 	int cy = (int)(TABLE_OY + cfg.height / 2.0);
 	int textW = (int)strlen(msg) * 20;
@@ -489,13 +512,16 @@ int main(void)
 	opt.sizeOpt = FsOpenWindowOption::FULLSCREEN;
 	FsOpenWindow(opt);
 	FsMakeFullScreen();
+	InitSounds();                           // after the window exists
 
 	MainProgram program;
 	while (true != program.Terminate())
 	{
+		KeepSoundsPlaying();
 		program.RunOneStep();
 		program.Render();
 		std::this_thread::sleep_for(std::chrono::milliseconds(10));
 	}
+	ShutdownSounds();
 	return 0;
 }
