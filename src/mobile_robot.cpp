@@ -39,17 +39,17 @@ void MobileRobot::SetDifficulty(Difficulty level)
     // Values are in table-coordinate units per second and per second.
     switch (level) {
     case EASY:
-        maxWheelSpeed = 180.0;
-        maxWheelAccel = 450.0;
+        maxWheelSpeed = 220.0;
+        maxWheelAccel = 500.0;
         break;
     case HARD:
-        maxWheelSpeed = 340.0;
-        maxWheelAccel = 1100.0;
+        maxWheelSpeed = 420.0;
+        maxWheelAccel = 1250.0;
         break;
     case MEDIUM:
     default:
-        maxWheelSpeed = 260.0;
-        maxWheelAccel = 800.0;
+        maxWheelSpeed = 300.0;
+        maxWheelAccel = 900.0;
         break;
     }
 
