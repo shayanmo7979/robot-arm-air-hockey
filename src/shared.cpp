@@ -97,20 +97,22 @@ void DrawQuad(double x1, double y1, double x2, double y2,
 }
 
 // Shaded top-down mallet. (cx, cy) are in the caller's current drawing coordinates.
+// Shaded top-down mallet. (cx, cy) are in the caller's current drawing coordinates.
 void DrawMallet(double cx, double cy, double r, MalletCol mallet) {
 
-	// 1. Shadow, offset down and right (same for both colors)
-	glColor3ub(150, 150, 150);
-	DrawCircle(cx + r * 0.12, cy + r * 0.12, r);
 
 	if (mallet == BLUE) {
+		// 1. Shadow, small offset down and right (same for both colors)
+		glColor3ub(150, 150, 150);
+		DrawCircle(cx + r * 0.08, cy + r * 0.08, r);
+
 		// 2. Outer base
 		glColor3ub(0, 0, 110);
 		DrawCircle(cx, cy, r);
 
-		// 3. Rim, shifted toward the light (up-left)
+		// 3. Rim
 		glColor3ub(40, 60, 220);
-		DrawCircle(cx - r * 0.03, cy - r * 0.03, r * 0.92);
+		DrawCircle(cx, cy, r * 0.92);
 
 		// 4. Flat top
 		glColor3ub(0, 0, 160);
@@ -118,13 +120,13 @@ void DrawMallet(double cx, double cy, double r, MalletCol mallet) {
 
 		// 5. Knob
 		glColor3ub(30, 70, 255);
-		DrawCircle(cx - r * 0.04, cy - r * 0.04, r * 0.40);
+		DrawCircle(cx, cy, r * 0.40);
 
-		// 6. Knob edge and highlight
+		// 6. Knob edge, then a small highlight (the only other offset)
 		glColor3ub(0, 30, 170);
-		DrawCircle(cx + r * 0.03, cy + r * 0.03, r * 0.22);
+		DrawCircle(cx, cy, r * 0.22);
 		glColor3ub(150, 190, 255);
-		DrawCircle(cx - r * 0.10, cy - r * 0.10, r * 0.12);
+		DrawCircle(cx - r * 0.06, cy - r * 0.06, r * 0.10);
 	}
 	else {
 		// 2. Outer base
@@ -133,7 +135,7 @@ void DrawMallet(double cx, double cy, double r, MalletCol mallet) {
 
 		// 3. Rim
 		glColor3ub(220, 60, 40);
-		DrawCircle(cx - r * 0.03, cy - r * 0.03, r * 0.92);
+		DrawCircle(cx, cy, r * 0.92);
 
 		// 4. Flat top
 		glColor3ub(160, 0, 0);
@@ -141,13 +143,13 @@ void DrawMallet(double cx, double cy, double r, MalletCol mallet) {
 
 		// 5. Knob
 		glColor3ub(255, 70, 30);
-		DrawCircle(cx - r * 0.04, cy - r * 0.04, r * 0.40);
+		DrawCircle(cx, cy, r * 0.40);
 
-		// 6. Knob edge and highlight
+		// 6. Knob edge, then a small highlight
 		glColor3ub(170, 30, 0);
-		DrawCircle(cx + r * 0.03, cy + r * 0.03, r * 0.22);
+		DrawCircle(cx, cy, r * 0.22);
 		glColor3ub(255, 190, 150);
-		DrawCircle(cx - r * 0.10, cy - r * 0.10, r * 0.12);
+		DrawCircle(cx - r * 0.06, cy - r * 0.06, r * 0.10);
 	}
 }
 

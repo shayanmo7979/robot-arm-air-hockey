@@ -316,5 +316,5 @@ void MobileRobot::Draw(void) const
     }
 
     // Mallet is drawn on top of the chassis to show the physics contact area.
-    DrawMallet(paddle.pos.x, paddle.pos.y, malletRadius, RED)
+    DrawMallet(paddle.pos.x, paddle.pos.y, paddle.radius, RED);
 }

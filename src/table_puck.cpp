@@ -200,48 +200,138 @@ double Table::GoalLeft() const { return cfg.width / 2 - cfg.goalWidth / 2 + ox; 
 
 double Table::GoalRight() const { return cfg.width / 2 + cfg.goalWidth / 2 + oy; }
 
-void Table::Draw() const {
-	double ox = TABLE_OX;
-	double oy = TABLE_OY;
 
+// Filled half circle centered on (cx, cy). dir = +1 opens downward on screen, -1 opens upward.
+static void DrawHalfDisc(double cx, double cy, double r, int dir) {
+	glBegin(GL_TRIANGLE_FAN);
+	glVertex2d(cx, cy);
+	for (int i = 0; i <= 32; i++) {
+		double a = PI * i / 32.0;
+		glVertex2d(cx + r * cos(a), cy + dir * r * sin(a));
+	}
+	glEnd();
+}
+
+
+// Red ring with a light center and a small red dot, used for the face-off circles
+static void DrawFaceoff(double x, double y) {
+	glColor3ub(225, 120, 120);
+	DrawCircle(x, y, 26);
+	glColor3ub(242, 246, 252);
+	DrawCircle(x, y, 21);
+	glColor3ub(225, 120, 120);
+	DrawCircle(x, y, 6);
+}
+
+void Table::Draw() const {
+	double x1 = TABLE_OX, y1 = TABLE_OY;
+	double x2 = TABLE_OX + cfg.width, y2 = TABLE_OY + cfg.height;
+	double cx = (x1 + x2) / 2.0, cy = (y1 + y2) / 2.0;
+	double gl = cx - cfg.goalWidth / 2.0, gr = cx + cfg.goalWidth / 2.0;
+	const double board = 28.0;
+
+	// Shadow
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glColor4ub(0, 0, 0, 110);
+	DrawRoundedRect(x1 - board + 12, y1 - board + 14, x2 + board + 12, y2 + board + 14, true, 30);
+	glDisable(GL_BLEND);
+
+	// Rounded frame
+	glColor3ub(75, 80, 96);
+	DrawRoundedRect(x1 - board, y1 - board, x2 + board, y2 + board, true, 30);
+	glColor3ub(105, 112, 132);
+	DrawRoundedRect(x1 - board + 5, y1 - board + 5, x2 + board - 5, y2 + board - 5, true, 26);
+
+	// White panels set into the frame
+	glColor3ub(245, 248, 255);
+	const double pad = 9, panelLen = 90, gap = 30;
+
+	// Left and right sides
+	for (double y = y1 + 20; y + panelLen <= y2 - 20; y += panelLen + gap) {
+		DrawRect(x1 - board + pad, y, x1 - pad, y + panelLen, true);
+		DrawRect(x2 + pad, y, x2 + board - pad, y + panelLen, true);
+	}
+	// Top and bottom, left of the goal
+	for (double x = x1 + 20; x + panelLen <= gl - 20; x += panelLen + gap) {
+		DrawRect(x, y1 - board + pad, x + panelLen, y1 - pad, true);
+		DrawRect(x, y2 + pad, x + panelLen, y2 + board - pad, true);
+	}
+	// Top and bottom, right of the goal
+	for (double x = x2 - 20 - panelLen; x >= gr + 20; x -= panelLen + gap) {
+		DrawRect(x, y1 - board + pad, x + panelLen, y1 - pad, true);
+		DrawRect(x, y2 + pad, x + panelLen, y2 + board - pad, true);
+	}
+
+	// Playing surface
+	glColor3ub(242, 246, 252);
+	DrawRect(x1, y1, x2, y2, true);
+
+	// Blue goal creases (washed out)
+	double creaseR = cfg.goalWidth / 2.0 + 25;
+	glColor3ub(130, 165, 225);
+	DrawHalfDisc(cx, y1, creaseR, 1);
+	DrawHalfDisc(cx, y2, creaseR, -1);
+	glColor3ub(215, 228, 250);
+	DrawHalfDisc(cx, y1, creaseR - 5, 1);
+	DrawHalfDisc(cx, y2, creaseR - 5, -1);
+
+	// Blue service lines (washed out)
+	double blueTop = y1 + cfg.height * 0.30;
+	double blueBot = y1 + cfg.height * 0.70;
+	glColor3ub(130, 165, 225);
+	DrawRect(x1, blueTop - 3, x2, blueTop + 3, true);
+	DrawRect(x1, blueBot - 3, x2, blueBot + 3, true);
+
+	// Center face-off circle, then the red center line on top (washed out)
+	glColor3ub(225, 120, 120);
+	DrawCircle(cx, cy, 72);
+	glColor3ub(242, 246, 252);
+	DrawCircle(cx, cy, 66);
+	glColor3ub(225, 120, 120);
+	DrawRect(x1, cy - 3, x2, cy + 3, true);
+
+	// Four face-off circles: two columns, rows mirrored around the center line
+	double leftX = x1 + cfg.width * 0.25;
+	double rightX = x1 + cfg.width * 0.75;
+	double rowTop = (y1 + blueTop) / 2.0;             // between top wall and top blue line
+	double rowBot = (blueBot + y2) / 2.0;             // between bottom blue line and bottom wall
+	DrawFaceoff(leftX, rowTop);
+	DrawFaceoff(rightX, rowTop);
+	DrawFaceoff(leftX, rowBot);
+	DrawFaceoff(rightX, rowBot);
+
+	// Dark border around the playing surface, with gaps at the goals
 	glColor3ub(0, 0, 0);
 	glLineWidth(8.0f);
 	glBegin(GL_LINES);
-
-	double w = cfg.width;
-	double h = cfg.height;
-	double gl = GoalLeft();
-	double gr = GoalRight();
-
-	// Top
-	glVertex2d(ox, oy);
-	glVertex2d(gl, oy);
-	glVertex2d(gr, oy);
-	glVertex2d(ox + w, oy);
-
-	// Bottom
-	glVertex2d(ox, oy + h);
-	glVertex2d(gl, oy + h);
-	glVertex2d(gr, oy + h);
-	glVertex2d(ox + w, oy + h);
-
-	// Right
-	glVertex2d(ox + w, oy);
-	glVertex2d(ox + w, oy + h);
-
-	// Left
-	glVertex2d(ox, oy);
-	glVertex2d(ox, oy + h);
-
+	glVertex2d(x1, y1); glVertex2d(x1, y2);
+	glVertex2d(x2, y1); glVertex2d(x2, y2);
+	glVertex2d(x1, y1); glVertex2d(gl, y1);
+	glVertex2d(gr, y1); glVertex2d(x2, y1);
+	glVertex2d(x1, y2); glVertex2d(gl, y2);
+	glVertex2d(gr, y2); glVertex2d(x2, y2);
 	glEnd();
+	glLineWidth(1.0f);
+}
 
-	// Middle Line
-	glColor3ub(150, 150, 150);
-	glLineWidth(4.0f);
-	glBegin(GL_LINES);
-	glVertex2d(ox, oy + h / 2);
-	glVertex2d(ox + w, oy + h / 2);
-	glEnd();
+void Table::DrawCovers() const {
+	double x1 = TABLE_OX, y1 = TABLE_OY;
+	double x2 = TABLE_OX + cfg.width, y2 = TABLE_OY + cfg.height;
+	double cx = (x1 + x2) / 2.0;
+	double gl = cx - cfg.goalWidth / 2.0, gr = cx + cfg.goalWidth / 2.0;
+	const double board = 28.0;
+	double reach = board + 14;          // extends past the frame to hide the puck
+
+	// Dark hoods over the goal mouths
+	glColor3ub(25, 27, 34);
+	DrawRect(gl-30, y1 - reach, gr+30, y1, true);
+	DrawRect(gl-30, y2, gr+30, y2 + reach, true);
+
+	// Lighter lip along the edge where the puck slides under
+	glColor3ub(70, 75, 90);
+	DrawRect(gl-30, y1 - 6, gr+30, y1, true);
+	DrawRect(gl-30, y2, gr+30, y2 + 6, true);
 }
 
 
@@ -285,7 +375,7 @@ void HumanMallet::Draw() const {
 	double cx = s.pos.x + TABLE_OX;
 	double cy = s.pos.y + TABLE_OY;
 
-	DrawMallet(cx, cy, malletRadius, BLUE)
+	DrawMallet(cx, cy, s.radius, BLUE);
 }
 
 Physics::Physics() {
@@ -342,4 +432,5 @@ void Physics::Draw() const {
 	table.Draw();
 	puck.Draw();
 	human.Draw();
+	table.DrawCovers();
 }

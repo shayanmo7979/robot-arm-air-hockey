@@ -18,8 +18,8 @@ const int WINDOW_WID = 750;
 const int WINDOW_HEI = 1200;
 
 const int WIN_SCORE = 7;                    // first to 7 goals wins
-const double GOAL_PAUSE = 5.0;              // seconds the "GOAL!" message stays up before the serve
-const double GAME_OVER_PAUSE = 4.0;         // seconds the result stays up before going back to the title
+const double GOAL_PAUSE = 3.0;              // seconds the "GOAL!" message stays up before the serve
+const double GAME_OVER_PAUSE = 12.0;         // seconds the result stays up before going back to the title
 const int NUM_SUBSTEP = 4;                  // robot + physics sub-steps per frame, so the paddle velocity is smooth
 const double PREDICT_HORIZON = 2.0;         // seconds of puck path the opponent looks ahead
 const double PREDICT_DT = 1.0 / 120.0;      // spacing of the predicted puck samples
@@ -78,7 +78,7 @@ private:
 	void DrawMessage(const char* msg) const;
 	void DrawHud(void) const;
 	void GetLayoutOffset(int& dx, int& dy) const;
-	void DrawRink(void) const;
+	// void DrawRink(void) const;
 };
 
 GameScreen::GameScreen() :
@@ -289,7 +289,7 @@ void GameScreen::Render(void) const
 	glPushMatrix();
 	glTranslated(dx, dy, 0.0);
 
-	DrawRink();
+	// DrawRink();
 	physics.Draw();
 	glPushMatrix();
 	glTranslated(TABLE_OX, TABLE_OY, 0.0);
@@ -337,7 +337,7 @@ void GameScreen::GetLayoutOffset(int& dx, int& dy) const
 }
 
 // Shadow, boards, white playing surface, center circle and dark goal mouths 
-void GameScreen::DrawRink(void) const
+/* void GameScreen::DrawRink(void) const
 {
 	const TableConfig& cfg = physics.GetConfig();
 	double x1 = TABLE_OX, y1 = TABLE_OY;
@@ -368,7 +368,7 @@ void GameScreen::DrawRink(void) const
 	DrawRect(cx - cfg.goalWidth / 2.0, y1 - board, cx + cfg.goalWidth / 2.0, y1, true);
 	DrawRect(cx - cfg.goalWidth / 2.0, y2, cx + cfg.goalWidth / 2.0, y2 + board, true);
 }
-
+*/
 // Score and controls on a "jumbotron" panel to the right of the table
 void GameScreen::DrawHud(void) const
 {

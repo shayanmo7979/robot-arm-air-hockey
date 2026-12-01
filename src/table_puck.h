@@ -29,6 +29,7 @@ public:
 	double GoalLeft() const;     // optional helpers
 	double GoalRight() const;
 	void Draw() const;
+	void DrawCovers() const;					 // goal hoods (drawn after the puck)
 };
 
 class HumanMallet {

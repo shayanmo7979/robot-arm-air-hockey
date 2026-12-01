@@ -8,7 +8,7 @@ public:
 };
 
 // Inputs to game flow to tell it what to do or what sounds to play
-enum PhysicsEvent { EV_NONE, EV_WALL_HIT, EV_MALLET_HIT, EV_GOAL_HUMAN, EV_GOAL_ROBOT };
+enum PhysicsEvent { EV_NONE, EV_WALL_HIT, EV_POST_HIT, EV_MALLET_HIT, EV_GOAL_HUMAN, EV_GOAL_ROBOT };
 enum Difficulty { EASY, MEDIUM, HARD };
 enum MalletCol { RED, BLUE };
 
@@ -19,7 +19,7 @@ const double TABLE_OX = 50;
 const double TABLE_OY = 50;
 
 struct TableConfig {
-	double width = 500, height = 900, goalWidth = 160;
+	double width = 520, height = 980, goalWidth = 180;
 	double wallRestitution = 0.9, friction = 0.15, maxPuckSpeed = 2000;
 	double puckRadius = 18, malletRadius = 30, malletRestitution = 0.85, maxHumanSpeed = 2400;
 	double restThreshold = 5;
