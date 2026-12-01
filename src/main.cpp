@@ -63,6 +63,7 @@ public:
 	double pauseTimer = 0.0;                // > 0 while a goal message is shown (play is frozen)
 	bool gameOver = false;
 	const char* message = "";
+	bool showDebug = false;                 // D key: opponent's defense line, shots and target
 	double soundCooldown = 0.0;             // stops wall/post hit sounds from machine-gunning
 
 	GameScreen();
@@ -166,6 +167,11 @@ void GameScreen::RunOneStep(void)
 			Serve();
 		}
 		return;
+	}
+
+	if (key == FSKEY_D)
+	{
+		showDebug = !showDebug;
 	}
 
 	if (key == FSKEY_R)
@@ -294,6 +300,10 @@ void GameScreen::Render(void) const
 	glPushMatrix();
 	glTranslated(TABLE_OX, TABLE_OY, 0.0);
 	robot->Draw();
+	if (showDebug)
+	{
+		opponent.DrawDebug();
+	}
 	glPopMatrix();
 
 	DrawHud();
@@ -377,9 +387,9 @@ void GameScreen::DrawHud(void) const
 	int y = (int)TABLE_OY + 40;
 
 	glColor3ub(70, 160, 255);
-	DrawRoundedRect(x - 28, y - 62, x + 392, y + 222, true, 14);
+	DrawRoundedRect(x - 28, y - 62, x + 392, y + 246, true, 14);
 	glColor3ub(16, 18, 26);
-	DrawRoundedRect(x - 24, y - 58, x + 388, y + 218, true, 11);
+	DrawRoundedRect(x - 24, y - 58, x + 388, y + 242, true, 11);
 
 	char str[128];
 	snprintf(str, sizeof(str), "YOU %d", humanScore);
@@ -404,7 +414,9 @@ void GameScreen::DrawHud(void) const
 
 	char winLine[64];
 	snprintf(winLine, sizeof(winLine), "First to %d wins", WIN_SCORE);
-	const char* lines[] = { "Mouse: move mallet", "R: re-serve puck", "ESC: back to title", winLine };
+	char debugLine[64];
+	snprintf(debugLine, sizeof(debugLine), "D: debug view (%s)", (showDebug ? "ON" : "OFF"));
+	const char* lines[] = { "Mouse: move mallet", "R: re-serve puck", debugLine, "ESC: back to title", winLine };
 	for (const char* line : lines)
 	{
 		glRasterPos2i(x, y);
