@@ -12,6 +12,7 @@
 #include "opponent.h"
 #include "table_puck.h"
 #include "title.h"
+#include "crowd.h"
 
 const int WINDOW_WID = 750;
 const int WINDOW_HEI = 1200;
@@ -23,6 +24,24 @@ const int NUM_SUBSTEP = 4;                  // robot + physics sub-steps per fra
 const double PREDICT_HORIZON = 2.0;         // seconds of puck path the opponent looks ahead
 const double PREDICT_DT = 1.0 / 120.0;      // spacing of the predicted puck samples
 
+const int ARM_OVERHANG = 230;               // room above the table for the arm's elbow
+const int BOTTOM_MARGIN = 30;
+const int SIDE_MARGIN = 20;
+const int PANEL_GAP = 40;                   // space between the table and the score panel
+const int PANEL_WID = 460;
+
+void SetPixelProjection(void)
+{
+	int wid, hei;
+	FsGetWindowSize(wid, hei);
+	glViewport(0, 0, wid, hei);
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(0, (double)wid - 1, (double)hei - 1, 0, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
+}
+
 class GameScreen
 {
 public:
@@ -30,6 +49,7 @@ public:
 	RobotArm arm;
 	MobileRobot mobile;
 	OpponentLogic opponent;
+	Crowd crowd;
 
 	Robot *robot = &arm;
 	TitleScreen::RobotChoice robotChoice = TitleScreen::ROBOT_ARM;
@@ -42,7 +62,6 @@ public:
 	double pauseTimer = 0.0;                // > 0 while a goal message is shown (play is frozen)
 	bool gameOver = false;
 	const char *message = "";
-	bool showDebug = false;                 // D key: opponent's defense line, shots and target
 
 	GameScreen();
 	void Initialize(TitleScreen::RobotChoice choice, Difficulty level);
@@ -56,6 +75,8 @@ private:
 	void Serve(void);
 	void DrawMessage(const char *msg) const;
 	void DrawHud(void) const;
+	void GetLayoutOffset(int &dx, int &dy) const;
+	void DrawRink(void) const;
 };
 
 GameScreen::GameScreen() :
@@ -80,6 +101,7 @@ void GameScreen::Initialize(TitleScreen::RobotChoice choice, Difficulty level)
 
 	robot->SetDifficulty(level);
 	robot->Reset();
+	opponent.SetAggressive(TitleScreen::ROBOT_ARM == choice);
 	opponent.SetDifficulty(level);
 	opponent.Reset();
 	physics.ResetPuck(EV_NONE);
@@ -90,6 +112,7 @@ void GameScreen::Initialize(TitleScreen::RobotChoice choice, Difficulty level)
 	pauseTimer = 0.0;
 	gameOver = false;
 	message = "";
+	crowd.Reset();
 	FsPassedTime();
 
 	printf("Game start: %s, %s\n", TitleScreen::RobotName(choice), TitleScreen::DifficultyName(level));
@@ -110,13 +133,15 @@ void GameScreen::RunOneStep(void)
 		return;
 	}
 
-	if(key == FSKEY_D)
-	{
-		showDebug = !showDebug;
-	}
-
 	double dt = (double)FsPassedTime() / 1000.0;
 	if (dt > 0.05) { dt = 0.05; }
+
+	const TableConfig &cfg = physics.GetConfig();
+	int wid, hei, dx, dy;
+	FsGetWindowSize(wid, hei);
+	GetLayoutOffset(dx, dy);
+	crowd.Layout(wid, hei, (int)TABLE_OX + dx, (int)TABLE_OY + dy, (int)cfg.width, (int)cfg.height);
+	crowd.Update(dt, physics.GetPuck().s.pos.y, cfg.height);
 
 	if(gameOver)
 	{
@@ -166,6 +191,10 @@ void GameScreen::PlayOneStep(double dt)
 	int mouseX;
 	int mouseY;
 	FsGetMouseState(lb, mb, rb, mouseX, mouseY);
+	int dx, dy;
+	GetLayoutOffset(dx, dy);
+	mouseX -= dx;
+	mouseY -= dy;
 
 	// The robot moves in the same sub-steps as the puck, so the paddle velocity the puck sees is right
 	double h = dt / NUM_SUBSTEP;
@@ -208,6 +237,7 @@ void GameScreen::OnGoal(PhysicsEvent ev)
 	{
 		pauseTimer = GOAL_PAUSE;
 	}
+	crowd.OnGoal(ev, gameOver);
 }
 
 // After a goal: puck, robot and opponent all reset together
@@ -221,17 +251,26 @@ void GameScreen::Serve(void)
 
 void GameScreen::Render(void) const
 {
-	glClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+	glClearColor(0.05f, 0.06f, 0.09f, 1.0f);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
+	int wid, hei;
+	FsGetWindowSize(wid, hei);
+	const int bgTop[3] = {22, 26, 40};
+	const int bgBot[3] = {8, 10, 16};
+	DrawGradientRect(0, 0, wid, hei, bgTop, bgBot);
+	crowd.Draw();
+
+	int dx, dy;
+	GetLayoutOffset(dx, dy);
+	glPushMatrix();
+	glTranslated(dx, dy, 0.0);
+
+	DrawRink();
 	physics.Draw();
 	glPushMatrix();
 	glTranslated(TABLE_OX, TABLE_OY, 0.0);
 	robot->Draw();
-	if(showDebug)
-	{
-		opponent.DrawDebug();
-	}
 	glPopMatrix();
 
 	DrawHud();
@@ -239,36 +278,117 @@ void GameScreen::Render(void) const
 	{
 		DrawMessage(message);
 	}
+	glPopMatrix();
 
 	FsSwapBuffers();
 }
 
-// Score, opponent mode and controls below the table
+// Shift from layout coordinates to the window:
+void GameScreen::GetLayoutOffset(int &dx, int &dy) const
+{
+	const TableConfig &cfg = physics.GetConfig();
+	int wid, hei;
+	FsGetWindowSize(wid, hei);
+
+	int blockWid = (int)cfg.width + PANEL_GAP + PANEL_WID;
+	int tableLeft = (wid - (int)cfg.width) / 2;
+	if(tableLeft + blockWid > wid - SIDE_MARGIN)
+	{
+		tableLeft = wid - SIDE_MARGIN - blockWid;
+	}
+	if(tableLeft < SIDE_MARGIN)
+	{
+		tableLeft = SIDE_MARGIN;
+	}
+
+	int blockHei = ARM_OVERHANG + (int)cfg.height + BOTTOM_MARGIN;
+	int tableTop = (hei - blockHei) / 2 + ARM_OVERHANG;
+	int bottomAligned = hei - BOTTOM_MARGIN - (int)cfg.height;
+	if(bottomAligned < tableTop)
+	{
+		tableTop = bottomAligned;
+	}
+
+	dx = tableLeft - (int)TABLE_OX;
+	dy = tableTop - (int)TABLE_OY;
+}
+
+// Shadow, boards, white playing surface, center circle and dark goal mouths 
+void GameScreen::DrawRink(void) const
+{
+	const TableConfig &cfg = physics.GetConfig();
+	double x1 = TABLE_OX, y1 = TABLE_OY;
+	double x2 = TABLE_OX + cfg.width, y2 = TABLE_OY + cfg.height;
+	const double board = 16.0;
+
+	glEnable(GL_BLEND);
+	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+	glColor4ub(0, 0, 0, 110);
+	DrawRoundedRect(x1 - board + 12, y1 - board + 14, x2 + board + 12, y2 + board + 14, true, 20);
+	glDisable(GL_BLEND);
+
+	glColor3ub(75, 80, 96);
+	DrawRoundedRect(x1 - board, y1 - board, x2 + board, y2 + board, true, 20);
+	glColor3ub(105, 112, 132);
+	DrawRoundedRect(x1 - board + 4, y1 - board + 4, x2 + board - 4, y2 + board - 4, true, 16);
+
+	glColor3ub(242, 246, 252);
+	DrawRect(x1, y1, x2, y2, true);
+
+	double cx = (x1 + x2) / 2.0, cy = (y1 + y2) / 2.0;
+	glColor3ub(200, 215, 238);
+	DrawCircle(cx, cy, 72);
+	glColor3ub(242, 246, 252);
+	DrawCircle(cx, cy, 66);
+
+	glColor3ub(25, 27, 34);
+	DrawRect(cx - cfg.goalWidth / 2.0, y1 - board, cx + cfg.goalWidth / 2.0, y1, true);
+	DrawRect(cx - cfg.goalWidth / 2.0, y2, cx + cfg.goalWidth / 2.0, y2 + board, true);
+}
+
+// Score and controls on a "jumbotron" panel to the right of the table
 void GameScreen::DrawHud(void) const
 {
 	const TableConfig &cfg = physics.GetConfig();
-	int tableBottom = (int)(TABLE_OY + cfg.height);
+	int x = (int)(TABLE_OX + cfg.width) + PANEL_GAP;
+	int y = (int)TABLE_OY + 40;
+
+	glColor3ub(70, 160, 255);
+	DrawRoundedRect(x - 28, y - 62, x + 392, y + 222, true, 14);
+	glColor3ub(16, 18, 26);
+	DrawRoundedRect(x - 24, y - 58, x + 388, y + 218, true, 11);
 
 	char str[128];
-	snprintf(str, sizeof(str), "YOU %d  -  %d ROBOT", humanScore, robotScore);
-	int textW = (int)strlen(str) * 20;
-	glColor3ub(0, 0, 0);
-	glRasterPos2i((int)(TABLE_OX + cfg.width / 2.0) - textW / 2, tableBottom + 60);
+	snprintf(str, sizeof(str), "YOU %d", humanScore);
+	int len = (int)strlen(str);
+	glColor3ub(90, 150, 255);
+	glRasterPos2i(x, y);
 	YsGlDrawFontBitmap20x32(str);
+	glColor3ub(255, 255, 255);
+	glRasterPos2i(x + len * 20, y);
+	YsGlDrawFontBitmap20x32("  -  ");
+	snprintf(str, sizeof(str), "%d ROBOT", robotScore);
+	glColor3ub(255, 90, 80);
+	glRasterPos2i(x + (len + 5) * 20, y);
+	YsGlDrawFontBitmap20x32(str);
+	y += 50;
 
-	snprintf(str, sizeof(str), "%s - %s    Opponent: %s", TitleScreen::RobotName(robotChoice),
-	         TitleScreen::DifficultyName(difficulty), opponent.GetModeName());
-	glRasterPos2i(20, WINDOW_HEI - 50);
+	glColor3ub(220, 225, 235);
+	snprintf(str, sizeof(str), "%s - %s", TitleScreen::RobotName(robotChoice), TitleScreen::DifficultyName(difficulty));
+	glRasterPos2i(x, y);
 	YsGlDrawFontBitmap12x16(str);
+	y += 48;
 
-	// Controls right under the score, so they stay visible even if the bottom of the window is cut off
-	snprintf(str, sizeof(str), "R: re-serve puck   D: debug view (%s)", (showDebug ? "ON" : "OFF"));
-	glRasterPos2i(20, tableBottom + 110);
-	YsGlDrawFontBitmap12x16(str);
+	char winLine[64];
+	snprintf(winLine, sizeof(winLine), "First to %d wins", WIN_SCORE);
+	const char *lines[] = {"Mouse: move mallet", "R: re-serve puck", "ESC: back to title", winLine};
+	for(const char *line : lines)
+	{
+		glRasterPos2i(x, y);
+		YsGlDrawFontBitmap12x16(line);
+		y += 24;
+	}
 
-	snprintf(str, sizeof(str), "Mouse: move mallet   ESC: back to title   First to %d wins", WIN_SCORE);
-	glRasterPos2i(20, tableBottom + 135);
-	YsGlDrawFontBitmap12x16(str);
 }
 
 // White box with centered text over the middle of the table
@@ -343,6 +463,7 @@ void MainProgram::RunOneStep(void)
 
 void MainProgram::Render(void) const
 {
+	SetPixelProjection();
 	switch (state)
 	{
 	case STATE_TITLE:
@@ -358,7 +479,16 @@ void MainProgram::Render(void) const
 
 int main(void)
 {
-	FsOpenWindow(0, 0, WINDOW_WID, WINDOW_HEI, 1, "Air Hockey");
+	FsOpenWindowOption opt;
+	opt.x0 = 0;
+	opt.y0 = 0;
+	opt.wid = WINDOW_WID;
+	opt.hei = WINDOW_HEI;
+	opt.windowTitle = "Air Hockey";
+	opt.useDoubleBuffer = true;
+	opt.sizeOpt = FsOpenWindowOption::FULLSCREEN;
+	FsOpenWindow(opt);
+	FsMakeFullScreen();
 
 	MainProgram program;
 	while (true != program.Terminate())

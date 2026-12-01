@@ -8,7 +8,8 @@
 //
 //   GUARD    default: stay on the defense line in front of the goal, shifted toward the puck
 //   DEFEND   puck is fast and coming in: intercept it where it crosses the defense line
-//   ATTACK   puck is slow: pick a hit point on its path and strike along the best of 25 shots
+//   ATTACK   puck is slow enough, or moving away on the robot's half: pick a hit point on its path and
+//            strike along the best of 25 shots, or dig it out if it is stuck near the robot's end wall
 //   RECOVER  just struck: wait while the robot returns home
 
 #include <vector>
@@ -64,6 +65,10 @@ public:
 	// Sets the DEFEND/ATTACK speed threshold
 	void SetDifficulty(Difficulty level);
 
+	// Aggressive: attack much faster incoming pucks.  This is for a robot that strikes fast and
+	// accurately (the arm); the mobile robot does better with the default cautious thresholds.
+	void SetAggressive(bool on);
+
 	// Clears the plan, mode = GUARD.  Call together with the puck and robot resets after a goal.
 	void Reset(void);
 
@@ -95,6 +100,8 @@ private:
 	TableConfig cfg;
 	Mode mode = GUARD;
 	double clock = 0.0;            // seconds since Reset, so plans can store absolute hit times
+	Difficulty level = MEDIUM;
+	bool aggressive = false;
 	double attackSpeed = 450.0;    // pucks slower than this get attacked
 	bool malletHit = false;        // a mallet touched the puck since the last Update
 
@@ -105,20 +112,25 @@ private:
 	std::vector<Shot> candidates;  // last evaluated shot set, for DrawDebug
 
 	Vec2 lastTarget;               // last point sent to the robot, for DrawDebug
+	double guardX = 0.0;           // smoothed GUARD position, so the robot doesn't swing with every bounce
+	double detourSide = 0.0;       // which side of the puck to go around (+1/-1, 0 = not chosen yet)
 
 	// Where to send the robot in each mode
 	Vec2 GuardTarget(PuckState puck) const;
 	Vec2 DefendTarget(const Robot &robot, PuckState puck, const PuckPath &path) const;
-	// Finds a hit point and shot; true if an attack is planned
-	bool PlanAttack(const Robot &robot, MalletState human, const PuckPath &path);
-	// Moves to the wind-up point, strikes on time, or gives up the plan
-	void ContinueAttack(Robot &robot);
+	// Finds a hit point and shot that the robot reaches with `slack` seconds to spare; true if an attack is planned
+	bool PlanAttack(const Robot &robot, MalletState human, const PuckPath &path, double slack);
+	// Moves to the wind-up point (around the puck if it is in the way), strikes on time, or gives up the plan
+	void ContinueAttack(Robot &robot, PuckState puck);
 	void MoveTo(Robot &robot, Vec2 target);
 
 	// Shot geometry helpers for GenerateShots
 	bool TraceShot(Vec2 from, Vec2 dir, int maxBounce, std::vector<Vec2> &path, std::vector<int> &walls) const;
 	bool EntersGoalCleanly(const std::vector<Vec2> &path) const;
 	bool InStrikeZone(Vec2 p) const;
+	bool InPocket(Vec2 p) const;
+	// Shots that get a slow puck out from near the robot's end wall
+	std::vector<Shot> GenerateDigShots(Vec2 hitPoint) const;
 	double ContactDistance(const Robot &robot) const;
 };
 

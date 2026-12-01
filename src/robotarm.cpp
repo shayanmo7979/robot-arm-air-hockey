@@ -7,7 +7,8 @@
 
 RobotArm::RobotArm(const TableConfig &config) {
     cfg = config;
-    base = {cfg.width/2, 0};
+    const double baseSetback = 50.0;
+    base = {cfg.width/2, -baseSetback};
     L1 = 0.5 * Length(Vec2{cfg.width/2, cfg.height/2});
     L2 = 0.5 * Length(Vec2{cfg.width/2, cfg.height/2});
     minTheta1 = -PI/2;
@@ -56,7 +57,7 @@ Vec2 RobotArm::ClampToWorkspace(Vec2 p) const {
     p.y = Clamp(p.y, r, cfg.height/2.0 - r);
 
     double rMin = sqrt(L1*L1 + L2*L2 + 2.0*L1*L2*cos(maxTheta2)) + 1.0;
-    double rMax = std::min(L1 + L2, cfg.height/2.0 - r) - 1.0;
+    double rMax = std::min(L1 + L2, cfg.height/2.0 - r - base.y) - 1.0;
     Vec2 d = p - base;
     double dist = Length(d);
     if (dist < 1e-9) { d = {0.0, 1.0}; dist = 1.0; }

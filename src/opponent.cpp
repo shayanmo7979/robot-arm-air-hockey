@@ -20,9 +20,20 @@ const double MAX_RECOVER_TIME = 1.5;     // stop waiting for the robot after thi
 const double UNREACHABLE = 1e9;          // reach time for points the robot can't get to
 const int PLAN_STRIDE = 3;               // check every 3rd predicted sample as a hit point
 const int NUM_GOAL_POINT = 5;            // aim points across the human goal
+const double POCKET_Y = 130.0;           // closer to the end wall than this, a normal shot's wind-up won't fit
+const double DIG_MAX_SPEED = 300.0;      // dig shots are for pucks that have nearly stopped (px/s)
+const double DIG_MIN_ESCAPE = 0.15;      // a dig shot should leave with at least this much of its speed heading downfield
+const double DETOUR_MARGIN = 8.0;        // the paddle's path to the wind-up must clear the puck by this much
+const double FAST_SLACK = 0.2;           // spare time (s) an aggressive robot needs to strike a fast incoming puck
+const double TARGET_DEADBAND = 6.0;      // ignore target changes smaller than this, so the robot doesn't dither
+const double GUARD_SMOOTH = 4.0;         // how quickly GUARD follows the puck sideways (1/s)
+const double HUMAN_REACH = 60.0;         // don't plan an attack while the human mallet is this close to the puck
 
-// Pucks slower than this get attacked, per difficulty (px/s)
+// Incoming pucks slower than this get attacked, per difficulty (px/s).  A puck moving away on the
+// robot's half is always worth attacking.  In play the puck crosses the robot's half at 1000-1800 px/s,
+// so the aggressive table is what lets a fast, accurate robot strike in open play.
 const double ATTACK_SPEED[3] = {200.0, 350.0, 550.0};
+const double ATTACK_SPEED_AGGRESSIVE[3] = {450.0, 800.0, 1200.0};
 
 // Side walls, for bank shots
 const int WALL_LEFT = -1;
@@ -185,7 +196,14 @@ OpponentLogic::OpponentLogic(const TableConfig &cfg) : cfg(cfg)
 void OpponentLogic::SetDifficulty(Difficulty level)
 {
 	// Harder robots treat faster pucks as attackable, so they attack more often.
-	attackSpeed = ATTACK_SPEED[level];
+	this->level = level;
+	attackSpeed = (aggressive ? ATTACK_SPEED_AGGRESSIVE[level] : ATTACK_SPEED[level]);
+}
+
+void OpponentLogic::SetAggressive(bool on)
+{
+	aggressive = on;
+	SetDifficulty(level);
 }
 
 void OpponentLogic::Reset(void)
@@ -196,6 +214,8 @@ void OpponentLogic::Reset(void)
 	hitTime = 0.0;
 	candidates.clear();
 	lastTarget = {cfg.width / 2.0, DEFENSE_LINE_Y};
+	guardX = cfg.width / 2.0;
+	detourSide = 0.0;
 }
 
 void OpponentLogic::OnPhysicsEvent(PhysicsEvent ev)
@@ -213,7 +233,7 @@ void OpponentLogic::Update(Robot &robot, PuckState puck, MalletState human, cons
 	// 1. An attack in progress keeps going until it strikes or is given up.
 	if(mode == ATTACK)
 	{
-		ContinueAttack(robot);
+		ContinueAttack(robot, puck);
 		malletHit = false;
 		if(mode == ATTACK || mode == RECOVER)
 		{
@@ -225,26 +245,47 @@ void OpponentLogic::Update(Robot &robot, PuckState puck, MalletState human, cons
 	// 2. Otherwise pick the mode from the puck's speed and direction.
 	double speed = Length(puck.vel);
 	bool incoming = (puck.vel.y < 0.0);
+	bool onRobotHalf = (puck.pos.y < cfg.height / 2.0);
+	bool humanOnPuck = (Length(puck.pos - human.pos) < human.radius + cfg.puckRadius + HUMAN_REACH);
+	bool attackable = (speed < attackSpeed || (!incoming && onRobotHalf)) && !humanOnPuck;
 
 	if(incoming && speed >= attackSpeed)
 	{
-		// A fast shot also interrupts RECOVER: the robot has to block it instead of going home.
-		mode = DEFEND;
-		MoveTo(robot, DefendTarget(robot, puck, path));
+		// A fast shot also interrupts RECOVER.  An aggressive robot on Medium/Hard still strikes it if
+		// there is clearly time to set up; otherwise it has to block instead of going home.
+		if(aggressive && level != EASY && !humanOnPuck && PlanAttack(robot, human, path, FAST_SLACK))
+		{
+			mode = ATTACK;
+			ContinueAttack(robot, puck);
+		}
+		else
+		{
+			mode = DEFEND;
+			MoveTo(robot, DefendTarget(robot, puck, path));
+		}
 	}
 	else if(mode == RECOVER && !robot.IsCommandDone() && clock < hitTime + MAX_RECOVER_TIME)
 	{
 		// The robot is returning home by itself; send nothing.
 	}
-	else if(speed < attackSpeed && PlanAttack(robot, human, path))
+	else if(attackable && PlanAttack(robot, human, path, 0.0))
 	{
 		mode = ATTACK;
-		ContinueAttack(robot);
+		ContinueAttack(robot, puck);
+	}
+	else if(incoming)
+	{
+		// No attack works out: block it instead
+		mode = DEFEND;
+		MoveTo(robot, DefendTarget(robot, puck, path));
 	}
 	else
 	{
 		mode = GUARD;
-		MoveTo(robot, GuardTarget(puck));
+		Vec2 g = GuardTarget(puck);
+		guardX += (g.x - guardX) * std::min(1.0, GUARD_SMOOTH * dt);
+		lastTarget = {guardX, g.y};   // already smoothed, so no deadband
+		robot.CommandMoveTo(lastTarget);
 	}
 }
 
@@ -287,6 +328,10 @@ Vec2 OpponentLogic::GetLastTarget(void) const
 // Every move command goes through here so DrawDebug can show the current target.
 void OpponentLogic::MoveTo(Robot &robot, Vec2 target)
 {
+	if(Length(target - lastTarget) < TARGET_DEADBAND)
+	{
+		target = lastTarget;
+	}
 	lastTarget = target;
 	robot.CommandMoveTo(target);
 }
@@ -345,7 +390,16 @@ Vec2 OpponentLogic::DefendTarget(const Robot &robot, PuckState puck, const PuckP
 		}
 	}
 
-	// Can't make it anywhere: do the best we can at the first crossing.
+	if(puck.pos.y <= DEFENSE_LINE_Y)
+	{
+		for(const PuckSample &g : path.samples)
+		{
+			if(g.pos.y <= minY + cfg.puckRadius)
+			{
+				return {Clamp(g.pos.x, minX, maxX), minY};
+			}
+		}
+	}
 	const PuckSample &s = path.samples[first];
 	return {Clamp(s.pos.x, minX, maxX), DEFENSE_LINE_Y};
 }
@@ -358,9 +412,15 @@ bool OpponentLogic::InStrikeZone(Vec2 p) const
 	        r + 30.0 < p.y && p.y < cfg.height / 2.0 - 10.0);
 }
 
+bool OpponentLogic::InPocket(Vec2 p) const
+{
+	double r = cfg.puckRadius;
+	return (r + 2.0 < p.x && p.x < cfg.width - r - 2.0 && r <= p.y && p.y < POCKET_Y);
+}
+
 // The earliest predicted puck position where some open shot is reachable in time wins;
-// among its shots, the one needing the least robot movement.
-bool OpponentLogic::PlanAttack(const Robot &robot, MalletState human, const PuckPath &path)
+
+bool OpponentLogic::PlanAttack(const Robot &robot, MalletState human, const PuckPath &path, double slack)
 {
 	const double contact = ContactDistance(robot);
 	const double strikeTime = WINDUP / STRIKE_SPEED;   // wind-up point -> contact during the strike
@@ -368,12 +428,22 @@ bool OpponentLogic::PlanAttack(const Robot &robot, MalletState human, const Puck
 	for(int i = 0; i < (int)path.samples.size(); i = i + PLAN_STRIDE)
 	{
 		const PuckSample &s = path.samples[i];
-		if(s.t < MIN_LEAD || !InStrikeZone(s.pos))
+		if(s.pos.y <= DEFENSE_LINE_Y && s.vel.y < 0.0 && Length(s.vel) >= DIG_MAX_SPEED)
+		{
+			break;   // a fast puck past the defense line is DEFEND's job
+		}
+		bool zone = InStrikeZone(s.pos);
+		bool pocket = InPocket(s.pos) && Length(s.vel) < DIG_MAX_SPEED;
+		if(s.t < MIN_LEAD || (!zone && !pocket))
 		{
 			continue;
 		}
 
-		std::vector<Shot> shots = GenerateShots(s.pos, human);
+		std::vector<Shot> shots;
+		if(zone)
+		{
+			shots = GenerateShots(s.pos, human);
+		}
 		int best = -1;
 		for(int k = 0; k < (int)shots.size(); k++)
 		{
@@ -382,15 +452,36 @@ bool OpponentLogic::PlanAttack(const Robot &robot, MalletState human, const Puck
 			Shot &shot = shots[k];
 			Vec2 windup = s.pos - shot.dir * (contact + WINDUP);
 			shot.cost = ReachTime(robot, windup);
-			shot.reachable = (shot.cost + strikeTime <= s.t);
+			shot.reachable = (shot.cost + strikeTime + slack <= s.t);
 			if(shot.open && shot.reachable && (best < 0 || shot.cost < shots[best].cost))
 			{
 				best = k;
 			}
 		}
 
+		if(best < 0 && pocket)
+		{
+			shots = GenerateDigShots(s.pos);
+			double bestScore = 0.0;
+			for(int k = 0; k < (int)shots.size(); k++)
+			{
+				Shot &shot = shots[k];
+				Vec2 windup = s.pos - shot.dir * (contact + WINDUP);
+				shot.cost = ReachTime(robot, windup);
+				shot.reachable = (shot.cost + strikeTime + slack <= s.t);
+				double escape = (shot.nBounce > 0 ? -shot.dir.y : shot.dir.y);
+				double score = escape - 0.5 * shot.cost;
+				if(shot.reachable && escape >= DIG_MIN_ESCAPE && (best < 0 || score > bestScore))
+				{
+					best = k;
+					bestScore = score;
+				}
+			}
+		}
+
 		if(best >= 0)
 		{
+			detourSide = 0.0;
 			hitPoint = s.pos;
 			hitTime = clock + s.t;
 			plannedShot = shots[best];
@@ -401,16 +492,41 @@ bool OpponentLogic::PlanAttack(const Robot &robot, MalletState human, const Puck
 	return false;
 }
 
-// Moves to the wind-up point, then sends the strike just in time to meet the puck.
-void OpponentLogic::ContinueAttack(Robot &robot)
+// Where to head on the way from `from` to `to` so the paddle doesn't run into the puck:
+// `to` itself if the straight line is clear, otherwise a point beside the puck.
+// side is chosen the first time a detour is needed and then kept for the rest of the attack
+static Vec2 AroundPuck(Vec2 from, Vec2 to, Vec2 puck, double clear, const TableConfig &cfg, double &side)
 {
-	if(malletHit)
+	Vec2 d = to - from;
+	double len = Length(d);
+	if(len < 1e-9 || DistancePointSegment(puck, from, to) >= clear)
 	{
-		mode = GUARD;   // the puck was hit before our strike: the plan is stale
+		return to;
+	}
+	Vec2 n = {-d.y / len, d.x / len};
+	if(side == 0.0)
+	{
+		side = (Dot(from - puck, n) >= 0.0 ? 1.0 : -1.0);
+		Vec2 w = puck + n * (side * (clear + 12.0));
+		if(w.x < clear || w.x > cfg.width - clear || w.y < clear || w.y > cfg.height / 2.0)
+		{
+			side = -side;   // no room on this side: go around the other way
+		}
+	}
+	return puck + n * (side * (clear + 12.0));
+}
+
+// Moves to the wind-up point, then sends the strike just in time to meet the puck.
+void OpponentLogic::ContinueAttack(Robot &robot, PuckState puck)
+{
+	const double contact = ContactDistance(robot);
+	bool slippedPast = (puck.vel.y < 0.0 && Length(puck.vel) >= DIG_MAX_SPEED && puck.pos.y < hitPoint.y - contact);
+	if(malletHit || slippedPast)
+	{
+		mode = GUARD;   // the puck was hit before our strike, or got past the hit point toward our goal
 		return;
 	}
 
-	const double contact = ContactDistance(robot);
 	const double strikeTime = WINDUP / STRIKE_SPEED;
 	const Vec2 dir = plannedShot.dir;
 	Vec2 windup = hitPoint - dir * (contact + WINDUP);
@@ -429,7 +545,13 @@ void OpponentLogic::ContinueAttack(Robot &robot)
 	}
 	else
 	{
-		MoveTo(robot, windup);
+		Vec2 target = windup;
+		if(Length(puck.vel) < DIG_MAX_SPEED)
+		{
+			Vec2 paddle = robot.GetPaddleState().pos;
+			target = AroundPuck(paddle, windup, puck.pos, contact + DETOUR_MARGIN, cfg, detourSide);
+		}
+		MoveTo(robot, target);
 	}
 }
 
@@ -506,6 +628,43 @@ bool OpponentLogic::EntersGoalCleanly(const std::vector<Vec2> &path) const
 	return (fabs(atWall.x - center) < half - POST_MARGIN &&
 	        DistancePointSegment(postL, a, end) > r + POST_MARGIN &&
 	        DistancePointSegment(postR, a, end) > r + POST_MARGIN);
+}
+
+// Every 10 degrees: straight out, or banked off the robot's end wall if the bounce misses our goal
+// mouth.  path is hit point -> (bounce) -> a short stretch after, for DrawDebug.
+std::vector<Shot> OpponentLogic::GenerateDigShots(Vec2 hitPoint) const
+{
+	const double r = cfg.puckRadius;
+	const double center = cfg.width / 2.0;
+	const double mouth = cfg.goalWidth / 2.0 + r + POST_MARGIN;
+
+	std::vector<Shot> shots;
+	for(int deg = -170; deg <= 170; deg += 10)
+	{
+		double a = (double)deg * PI / 180.0;
+		Shot shot;
+		shot.dir = {cos(a), sin(a)};
+		shot.open = true;
+		shot.path.push_back(hitPoint);
+		if(shot.dir.y < -0.05)
+		{
+			double t = (hitPoint.y - r) / -shot.dir.y;
+			Vec2 bounce = hitPoint + shot.dir * t;
+			if(bounce.x < r || bounce.x > cfg.width - r || fabs(bounce.x - center) < mouth)
+			{
+				continue;   // hits a side wall first, or goes into our own goal
+			}
+			shot.nBounce = 1;
+			shot.path.push_back(bounce);
+			shot.path.push_back(bounce + Vec2{shot.dir.x, -shot.dir.y} * 150.0);
+		}
+		else
+		{
+			shot.path.push_back(hitPoint + shot.dir * 150.0);
+		}
+		shots.push_back(shot);
+	}
+	return shots;
 }
 
 std::vector<Shot> OpponentLogic::GenerateShots(Vec2 hitPoint, MalletState human) const

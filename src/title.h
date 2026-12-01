@@ -2,6 +2,8 @@
 #define TITLE_H_IS_INCLUDED
 
 #include "shared.h"
+#include "robotarm.h"
+#include "mobile_robot.h"
 
 
 class TitleScreen
@@ -24,6 +26,7 @@ public:
 	RobotChoice robotChoice = ROBOT_ARM;   
 	Difficulty difficulty = MEDIUM;       
 
+	TitleScreen();
 	void Initialize(void);
 	void RunOneStep(void);
 	void Render(void) const;
@@ -42,6 +45,22 @@ private:
 	};
 
 	int cursor = ITEM_START;   
+
+	TableConfig previewCfg;
+	RobotArm previewArm;
+	MobileRobot previewMobile;
+	double time = 0.0;
+	double previewTimer = 0.0;
+	int previewIndex = 0;
+	double slide[NUM_ITEMS] = {0.0, 0.0, 0.0, 0.0};
+
+	void UpdateAnimation(double dt);
+	Robot &PreviewRobot(void);
+	const Robot &PreviewRobot(void) const;
+	void DrawCard(int item) const;
+	void DrawRobotPreview(int x, int y, int w, int h) const;
+	void DrawDifficultyPreview(int x, int y, int w, int h) const;
+	void DrawSelector(int x, int cy) const;
 
 	void Activate(int item, int dir);
 
