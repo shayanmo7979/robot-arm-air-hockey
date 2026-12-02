@@ -31,18 +31,6 @@ const int SIDE_MARGIN = 20;
 const int PANEL_GAP = 40;                   // space between the table and the score panel
 const int PANEL_WID = 460;
 
-void SetPixelProjection(void)
-{
-	int wid, hei;
-	FsGetWindowSize(wid, hei);
-	glViewport(0, 0, wid, hei);
-	glMatrixMode(GL_PROJECTION);
-	glLoadIdentity();
-	glOrtho(0, (double)wid - 1, (double)hei - 1, 0, -1, 1);
-	glMatrixMode(GL_MODELVIEW);
-	glLoadIdentity();
-}
-
 class GameScreen
 {
 public:
@@ -79,7 +67,6 @@ private:
 	void DrawMessage(const char* msg) const;
 	void DrawHud(void) const;
 	void GetLayoutOffset(int& dx, int& dy) const;
-	// void DrawRink(void) const;
 };
 
 GameScreen::GameScreen() :
@@ -142,7 +129,7 @@ void GameScreen::RunOneStep(void)
 
 	const TableConfig& cfg = physics.GetConfig();
 	int wid, hei, dx, dy;
-	FsGetWindowSize(wid, hei);
+	GetViewSize(wid, hei);
 	GetLayoutOffset(dx, dy);
 	crowd.Layout(wid, hei, (int)TABLE_OX + dx, (int)TABLE_OY + dy, (int)cfg.width, (int)cfg.height);
 	crowd.Update(dt, physics.GetPuck().s.pos.y, cfg.height);
@@ -202,6 +189,7 @@ void GameScreen::PlayOneStep(double dt)
 	int mouseX;
 	int mouseY;
 	FsGetMouseState(lb, mb, rb, mouseX, mouseY);
+	WindowToView(mouseX, mouseY);
 	int dx, dy;
 	GetLayoutOffset(dx, dy);
 	mouseX -= dx;
@@ -284,7 +272,7 @@ void GameScreen::Render(void) const
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 
 	int wid, hei;
-	FsGetWindowSize(wid, hei);
+	GetViewSize(wid, hei);
 	const int bgTop[3] = { 22, 26, 40 };
 	const int bgBot[3] = { 8, 10, 16 };
 	DrawGradientRect(0, 0, wid, hei, bgTop, bgBot);
@@ -295,7 +283,6 @@ void GameScreen::Render(void) const
 	glPushMatrix();
 	glTranslated(dx, dy, 0.0);
 
-	// DrawRink();
 	physics.Draw();
 	glPushMatrix();
 	glTranslated(TABLE_OX, TABLE_OY, 0.0);
@@ -321,7 +308,7 @@ void GameScreen::GetLayoutOffset(int& dx, int& dy) const
 {
 	const TableConfig& cfg = physics.GetConfig();
 	int wid, hei;
-	FsGetWindowSize(wid, hei);
+	GetViewSize(wid, hei);
 
 	int blockWid = (int)cfg.width + PANEL_GAP + PANEL_WID;
 	int tableLeft = (wid - (int)cfg.width) / 2;
@@ -346,39 +333,6 @@ void GameScreen::GetLayoutOffset(int& dx, int& dy) const
 	dy = tableTop - (int)TABLE_OY;
 }
 
-// Shadow, boards, white playing surface, center circle and dark goal mouths 
-/* void GameScreen::DrawRink(void) const
-{
-	const TableConfig& cfg = physics.GetConfig();
-	double x1 = TABLE_OX, y1 = TABLE_OY;
-	double x2 = TABLE_OX + cfg.width, y2 = TABLE_OY + cfg.height;
-	const double board = 16.0;
-
-	glEnable(GL_BLEND);
-	glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-	glColor4ub(0, 0, 0, 110);
-	DrawRoundedRect(x1 - board + 12, y1 - board + 14, x2 + board + 12, y2 + board + 14, true, 20);
-	glDisable(GL_BLEND);
-
-	glColor3ub(75, 80, 96);
-	DrawRoundedRect(x1 - board, y1 - board, x2 + board, y2 + board, true, 20);
-	glColor3ub(105, 112, 132);
-	DrawRoundedRect(x1 - board + 4, y1 - board + 4, x2 + board - 4, y2 + board - 4, true, 16);
-
-	glColor3ub(242, 246, 252);
-	DrawRect(x1, y1, x2, y2, true);
-
-	double cx = (x1 + x2) / 2.0, cy = (y1 + y2) / 2.0;
-	glColor3ub(200, 215, 238);
-	DrawCircle(cx, cy, 72);
-	glColor3ub(242, 246, 252);
-	DrawCircle(cx, cy, 66);
-
-	glColor3ub(25, 27, 34);
-	DrawRect(cx - cfg.goalWidth / 2.0, y1 - board, cx + cfg.goalWidth / 2.0, y1, true);
-	DrawRect(cx - cfg.goalWidth / 2.0, y2, cx + cfg.goalWidth / 2.0, y2 + board, true);
-}
-*/
 // Score and controls on a "jumbotron" panel to the right of the table
 void GameScreen::DrawHud(void) const
 {
@@ -498,7 +452,7 @@ void MainProgram::RunOneStep(void)
 
 void MainProgram::Render(void) const
 {
-	SetPixelProjection();
+	SetViewProjection();
 	switch (state)
 	{
 	case STATE_TITLE:

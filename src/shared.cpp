@@ -1,20 +1,16 @@
 #include <stdlib.h>
 #include <stdio.h>
-#include <iostream>
 #include <math.h>
-#include <random>
-#include <vector>
+#include <algorithm>
 
 #include "fssimplewindow.h"
 #include "yssimplesound.h"
-#include "ysglfontdata.h"
 #include "shared.h"
 
 Vec2 operator+(Vec2 a, Vec2 b) { return { a.x + b.x, a.y + b.y }; }
 Vec2 operator-(Vec2 a, Vec2 b) { return { a.x - b.x, a.y - b.y }; }
 Vec2 operator*(Vec2 a, Vec2 b) { return { a.x * b.x, a.y * b.y }; }
 Vec2 operator*(Vec2 a, double s) { return { a.x * s, a.y * s }; }
-Vec2 operator/(Vec2 a, Vec2 b) { return { a.x / b.x, a.y / b.y }; }
 Vec2 operator/(Vec2 a, double s) { return { a.x / s, a.y / s }; }
 
 double Dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
@@ -68,8 +64,7 @@ void DrawRoundedRect(double x1, double y1, double x2, double y2, bool fill, doub
 	DrawCircle(x2 - r, y2 - r, r);
 }
 
-// Draw a rectangle with a color gradient from top to bottom with center (x,y), width w, height h
-// Use gl blend to make gradient from topCol at top to botCol at bottom
+// Draw a rectangle with top-left corner (x, y), width w and height h, shaded from topCol at the top to botCol at the bottom
 void DrawGradientRect(double x, double y, double w, double h,
 	const int topCol[3], const int botCol[3])
 {
@@ -85,7 +80,7 @@ void DrawGradientRect(double x, double y, double w, double h,
 	glShadeModel(GL_FLAT);
 }
 
-// Draw a generic quadrilateral shape (used for trapezoid perspective road in front view)
+// Draw a filled quadrilateral through four corners, in order
 void DrawQuad(double x1, double y1, double x2, double y2,
 	double x3, double y3, double x4, double y4) {
 	glBegin(GL_QUADS);
@@ -96,7 +91,6 @@ void DrawQuad(double x1, double y1, double x2, double y2,
 	glEnd();
 }
 
-// Shaded top-down mallet. (cx, cy) are in the caller's current drawing coordinates.
 // Shaded top-down mallet. (cx, cy) are in the caller's current drawing coordinates.
 void DrawMallet(double cx, double cy, double r, MalletCol mallet) {
 
@@ -156,6 +150,41 @@ void DrawMallet(double cx, double cy, double r, MalletCol mallet) {
 // Return a random number in a range between min and max
 double RandRange(double min, double max) {
 	return min + double(rand()) * (max - min) / RAND_MAX;
+}
+
+double GetViewScale() {
+	int wid, hei;
+	FsGetWindowSize(wid, hei);
+	if (wid <= 0 || hei <= 0) {
+		return 1.0;
+	}
+	double s = std::min((double)wid / VIEW_MIN_WID, (double)hei / VIEW_MIN_HEI);
+	return std::min(s, 1.0);
+}
+
+void GetViewSize(int& wid, int& hei) {
+	FsGetWindowSize(wid, hei);
+	double s = GetViewScale();
+	wid = (int)(wid / s);
+	hei = (int)(hei / s);
+}
+
+void WindowToView(int& x, int& y) {
+	double s = GetViewScale();
+	x = (int)(x / s);
+	y = (int)(y / s);
+}
+
+void SetViewProjection() {
+	int winWid, winHei, viewWid, viewHei;
+	FsGetWindowSize(winWid, winHei);
+	GetViewSize(viewWid, viewHei);
+	glViewport(0, 0, winWid, winHei);
+	glMatrixMode(GL_PROJECTION);
+	glLoadIdentity();
+	glOrtho(0, (double)viewWid, (double)viewHei, 0, -1, 1);
+	glMatrixMode(GL_MODELVIEW);
+	glLoadIdentity();
 }
 
 // Sounds

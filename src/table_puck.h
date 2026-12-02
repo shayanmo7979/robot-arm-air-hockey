@@ -7,27 +7,21 @@ public:
 	PuckState s;             // position, velocity, radius
 
 	void Reset(Vec2 startPos, const TableConfig& cfg);
-	PhysicsEvent Update(double dt, const TableConfig& cfg, bool goalsOpen = true);
+	PhysicsEvent Update(double dt, const TableConfig& cfg);
 	bool CollideWithMallet(const MalletState& m, const TableConfig& cfg);
-	Vec2 PredictPosition(double t, const TableConfig& cfg) const;
-	PredictResult PredictLineCrossing(double lineY, double maxTime, const TableConfig& cfg) const;
 	void Draw() const;
 
 private:
 	bool EdgeBounce(Vec2 edge, const TableConfig& cfg);
-	PhysicsEvent WallBounce(const TableConfig& cfg, bool goalsOpen = true);
+	PhysicsEvent WallBounce(const TableConfig& cfg);
 };
 
 class Table {
 private:
 	TableConfig cfg;       // width, height, goalWidth, friction, restitution, radii...
-	double ox, oy;         // where the table's top-left corner sits on screen (margin)
 
 public:
-	Table();
 	const TableConfig& GetConfig() const;
-	double GoalLeft() const;     // optional helpers
-	double GoalRight() const;
 	void Draw() const;
 	void DrawCovers() const;					 // goal hoods (drawn after the puck)
 };

@@ -199,7 +199,7 @@ void TitleScreen::Activate(int item, int dir)
 void TitleScreen::GetItemBox(int item, int &x1, int &y1, int &x2, int &y2) const
 {
 	int wid, hei;
-	FsGetWindowSize(wid, hei);
+	GetViewSize(wid, hei);
 	x1 = (wid - ITEM_WIDTH) / 2;
 	x2 = x1 + ITEM_WIDTH;
 	y1 = MENU_TOP;
@@ -270,6 +270,7 @@ void TitleScreen::RunOneStep(void)
 		{
 			break;
 		}
+		WindowToView(mx, my);
 		int item = ItemAt(mx, my);
 		if (0 <= item)
 		{
@@ -285,7 +286,7 @@ void TitleScreen::RunOneStep(void)
 void TitleScreen::Render(void) const
 {
 	int wid, hei;
-	FsGetWindowSize(wid, hei);
+	GetViewSize(wid, hei);
 	int cx = wid / 2;
 
 	glClearColor(0.05f, 0.06f, 0.12f, 1.0f);
@@ -415,10 +416,11 @@ void TitleScreen::DrawRobotPreview(int x, int y, int w, int h) const
 	glColor3ub(18, 20, 28);
 	DrawRoundedRect(x, y, x + w, y + h, true, 8);
 
-	int wid, hei;
-	FsGetWindowSize(wid, hei);
+	int winWid, winHei;
+	FsGetWindowSize(winWid, winHei);
+	double vs = GetViewScale();
 	glEnable(GL_SCISSOR_TEST);
-	glScissor(x, hei - (y + h), w, h);
+	glScissor((int)(x * vs), winHei - (int)((y + h) * vs), (int)(w * vs), (int)(h * vs));
 
 	glPushMatrix();
 	glTranslated(x, y - viewTop * s, 0.0);

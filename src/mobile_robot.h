@@ -49,9 +49,4 @@ public:
     void Update(double dt) override;
     MalletState GetPaddleState(void) const override;
     void Draw(void) const override;
-
-    // Debug/test accessors. These do not change the Robot interface.
-    Vec2 GetPosition(void) const { return pos; }
-    Vec2 GetVelocity(void) const { return vel; }
-    void GetWheelSpeeds(double out[4]) const;
 };

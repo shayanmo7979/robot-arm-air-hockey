@@ -1,18 +1,10 @@
-#include <stdlib.h>
-#include <stdio.h>
-#include <iostream>
 #include <math.h>
-#include <time.h>
-#include <chrono>
 
 #include "table_puck.h"
 #include "fssimplewindow.h"
-#include "ysglfontdata.h"
-#include "yssimplesound.h"
-
 
 void Puck::Reset(Vec2 startPos, const TableConfig& cfg) {
-	// Reset (Set position to table center)
+	// Place the puck at startPos, stopped
 	s.pos = startPos;
 	s.vel = { 0, 0 };
 	s.radius = cfg.puckRadius;
@@ -38,13 +30,11 @@ bool Puck::EdgeBounce(Vec2 edge, const TableConfig& cfg) {
 	return false;
 }
 
-PhysicsEvent Puck::WallBounce(const TableConfig& cfg, bool goalsOpen) {
+PhysicsEvent Puck::WallBounce(const TableConfig& cfg) {
 
 	double cent = cfg.width / 2;
 	double goalLeft = cent - cfg.goalWidth / 2;
 	double goalRight = cent + cfg.goalWidth / 2;
-	double puckLeft = s.pos.x - s.radius;
-	double puckRight = s.pos.x + s.radius;
 	double puckTop = s.pos.y - s.radius;
 	double puckBot = s.pos.y + s.radius;
 
@@ -106,7 +96,7 @@ PhysicsEvent Puck::WallBounce(const TableConfig& cfg, bool goalsOpen) {
 	return event;
 }
 
-PhysicsEvent Puck::Update(double dt, const TableConfig& cfg, bool goalsOpen) {
+PhysicsEvent Puck::Update(double dt, const TableConfig& cfg) {
 	// 1. Friction slows the puck
 	s.vel = s.vel * exp(-cfg.friction * dt);
 
@@ -139,66 +129,12 @@ bool Puck::CollideWithMallet(const MalletState& m, const TableConfig& cfg) {
 	return true;
 }
 
-Vec2 Puck::PredictPosition(double t, const TableConfig& cfg) const {
-	Puck sim = *this;
-	double substep = 1.0 / 200;
-	for (double el = 0.0; el < t; el += substep) {
-		sim.Update(substep, cfg, false);
-	}
-
-	return sim.s.pos;
-}
-
-PredictResult Puck::PredictLineCrossing(double lineY, double maxTime, const TableConfig& cfg) const {
-	Puck sim = *this;
-	double substep = 1.0 / 200;
-	double time = 0.0;
-
-	PredictResult p;
-	p.found = false;
-	p.point = { 0.0, 0.0 };
-	p.time = 0.0;
-
-	double prevY = 0.0;
-	double curY = 0.0;
-	Vec2 prev = { 0.0, 0.0 };
-
-	for (double el = 0.0; el < maxTime; el += substep) {
-
-		prevY = sim.s.pos.y;
-		prev = sim.s.pos;
-
-		sim.Update(substep, cfg, false);
-		curY = sim.s.pos.y;
-
-		// lineY was crossed in either direction by the puck
-		if ((prevY - lineY) * (curY - lineY) <= 0 && prevY != curY) {
-			p.found = true;
-			double f = (lineY - prevY) / (curY - prevY);
-			p.point = prev + (sim.s.pos - prev) * f;
-			p.time = el + substep * f;
-			break;
-		}
-	}
-
-	return p;
-}
-
 void Puck::Draw() const {
 	glColor3ub(0, 0, 0);
 	DrawCircle(TABLE_OX + s.pos.x, TABLE_OY + s.pos.y, s.radius);
 }
 
-Table::Table() {
-	ox = TABLE_OX;
-	oy = TABLE_OY;
-}
-
 const TableConfig& Table::GetConfig() const { return cfg; }
-
-double Table::GoalLeft() const { return cfg.width / 2 - cfg.goalWidth / 2 + ox; }
-
-double Table::GoalRight() const { return cfg.width / 2 + cfg.goalWidth / 2 + oy; }
 
 
 // Filled half circle centered on (cx, cy). dir = +1 opens downward on screen, -1 opens upward.
@@ -389,7 +325,7 @@ void Physics::ResetPuck(PhysicsEvent lastGoal) {
 	// Serve to the side that was just scored on, or the center if unknown
 	double y = cfg.height / 2;
 	if (lastGoal == EV_GOAL_HUMAN) y = cfg.height * 0.35;   // human scored, robot serves
-	if (lastGoal == EV_GOAL_ROBOT) y = cfg.height * 0.65;   // robot scoreed, human serves
+	if (lastGoal == EV_GOAL_ROBOT) y = cfg.height * 0.65;   // robot scored, human serves
 	Vec2 spawn = { cfg.width / 2, y };
 
 	MalletState hm = human.GetState();
@@ -421,7 +357,7 @@ PhysicsEvent Physics::Step(double dt, int mouseX, int mouseY, const MalletState&
 		if (puck.CollideWithMallet(robotMallet, cfg)) e = EV_MALLET_HIT;
 
 		if (e == EV_MALLET_HIT) result = EV_MALLET_HIT;
-		else if (e == EV_WALL_HIT && result == EV_NONE) result = EV_WALL_HIT;
+		else if ((e == EV_WALL_HIT || e == EV_POST_HIT) && result == EV_NONE) result = e;
 	}
 
 	return result;

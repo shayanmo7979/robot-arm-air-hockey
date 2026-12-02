@@ -3,7 +3,6 @@
 
 #include "robotarm.h"
 #include "fssimplewindow.h"
-#include <math.h>
 
 RobotArm::RobotArm(const TableConfig &config) {
     cfg = config;
@@ -116,7 +115,6 @@ void RobotArm::CommandMoveTo(Vec2 target) {
 
 void RobotArm::CommandStrike(Vec2 hitPoint, Vec2 direction, double speed) {
     if (Length(direction) < 1e-9 || speed <= 0.0) { return; }
-    strikePoint = hitPoint;
     strikeDirection = Normalize(direction);
     strikeSpeed = speed;
 

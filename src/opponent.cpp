@@ -95,7 +95,7 @@ static double ReachTime(const Robot &robot, Vec2 p)
 
 
 ////////////////////////////////////////////////////////////
-// Puck prediction (stand-in for the physics component)
+// Puck prediction
 
 // Pushes the puck out of a goal post and reflects it, like Puck::EdgeBounce in table_puck.cpp.
 static void BouncePost(PuckState &puck, Vec2 post, const TableConfig &cfg)
@@ -119,7 +119,7 @@ static void BouncePost(PuckState &puck, Vec2 post, const TableConfig &cfg)
 void StepFreePuck(PuckState &puck, const TableConfig &cfg, double dt)
 {
 	// Friction, speed cap, stop when very slow, then move
-	puck.vel = puck.vel * std::max(0.0, 1.0 - cfg.friction * dt);
+	puck.vel = puck.vel * exp(-cfg.friction * dt);
 	if(Length(puck.vel) > cfg.maxPuckSpeed)
 	{
 		puck.vel = Normalize(puck.vel) * cfg.maxPuckSpeed;
@@ -188,15 +188,15 @@ PuckPath PredictPuckPath(PuckState puck, const TableConfig &cfg, double horizon,
 ////////////////////////////////////////////////////////////
 // OpponentLogic
 
-OpponentLogic::OpponentLogic(const TableConfig &cfg) : cfg(cfg)
+OpponentLogic::OpponentLogic(const TableConfig &config) : cfg(config)
 {
 	Reset();
 }
 
-void OpponentLogic::SetDifficulty(Difficulty level)
+void OpponentLogic::SetDifficulty(Difficulty newLevel)
 {
 	// Harder robots treat faster pucks as attackable, so they attack more often.
-	this->level = level;
+	level = newLevel;
 	attackSpeed = (aggressive ? ATTACK_SPEED_AGGRESSIVE[level] : ATTACK_SPEED[level]);
 }
 
@@ -418,7 +418,9 @@ bool OpponentLogic::InPocket(Vec2 p) const
 	return (r + 2.0 < p.x && p.x < cfg.width - r - 2.0 && r <= p.y && p.y < POCKET_Y);
 }
 
-// The earliest predicted puck position where some open shot is reachable in time wins;
+// Checks predicted puck positions in time order and plans the first one where an open shot is reachable in time
+// (or, in the pocket by the robot's end wall, a dig shot).  Picks the open shot the robot reaches soonest, or the
+// dig shot that best gets the puck away from the end wall.
 
 bool OpponentLogic::PlanAttack(const Robot &robot, MalletState human, const PuckPath &path, double slack)
 {
@@ -632,7 +634,7 @@ bool OpponentLogic::EntersGoalCleanly(const std::vector<Vec2> &path) const
 
 // Every 10 degrees: straight out, or banked off the robot's end wall if the bounce misses our goal
 // mouth.  path is hit point -> (bounce) -> a short stretch after, for DrawDebug.
-std::vector<Shot> OpponentLogic::GenerateDigShots(Vec2 hitPoint) const
+std::vector<Shot> OpponentLogic::GenerateDigShots(Vec2 puckPos) const
 {
 	const double r = cfg.puckRadius;
 	const double center = cfg.width / 2.0;
@@ -645,11 +647,11 @@ std::vector<Shot> OpponentLogic::GenerateDigShots(Vec2 hitPoint) const
 		Shot shot;
 		shot.dir = {cos(a), sin(a)};
 		shot.open = true;
-		shot.path.push_back(hitPoint);
+		shot.path.push_back(puckPos);
 		if(shot.dir.y < -0.05)
 		{
-			double t = (hitPoint.y - r) / -shot.dir.y;
-			Vec2 bounce = hitPoint + shot.dir * t;
+			double t = (puckPos.y - r) / -shot.dir.y;
+			Vec2 bounce = puckPos + shot.dir * t;
 			if(bounce.x < r || bounce.x > cfg.width - r || fabs(bounce.x - center) < mouth)
 			{
 				continue;   // hits a side wall first, or goes into our own goal
@@ -660,14 +662,14 @@ std::vector<Shot> OpponentLogic::GenerateDigShots(Vec2 hitPoint) const
 		}
 		else
 		{
-			shot.path.push_back(hitPoint + shot.dir * 150.0);
+			shot.path.push_back(puckPos + shot.dir * 150.0);
 		}
 		shots.push_back(shot);
 	}
 	return shots;
 }
 
-std::vector<Shot> OpponentLogic::GenerateShots(Vec2 hitPoint, MalletState human) const
+std::vector<Shot> OpponentLogic::GenerateShots(Vec2 puckPos, MalletState human) const
 {
 	// The 5 bounce routes, walls listed in the order the puck hits them
 	const std::vector<std::vector<int>> sequences = {
@@ -703,11 +705,11 @@ std::vector<Shot> OpponentLogic::GenerateShots(Vec2 hitPoint, MalletState human)
 				double wallX = (seq[i] == WALL_LEFT ? wallL : wallR);
 				image.x = wallX + (wallX - image.x) / cfg.wallRestitution;
 			}
-			shot.dir = Normalize(image - hitPoint);
+			shot.dir = Normalize(image - puckPos);
 
 			// Trace it to check the puck really takes this route into the goal
 			std::vector<int> walls;
-			if(!TraceShot(hitPoint, shot.dir, shot.nBounce, shot.path, walls) || walls != seq ||
+			if(!TraceShot(puckPos, shot.dir, shot.nBounce, shot.path, walls) || walls != seq ||
 			   !EntersGoalCleanly(shot.path))
 			{
 				continue;   // impossible from here (hits the other wall first, or clips a post)

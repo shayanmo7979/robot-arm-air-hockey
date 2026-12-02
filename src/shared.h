@@ -27,13 +27,6 @@ struct TableConfig {
 
 struct PuckState { Vec2 pos, vel; double radius; };
 struct MalletState { Vec2 pos, vel; double radius; };
-struct PredictResult { bool found; Vec2 point; double time; };
-
-struct GameState {
-	PuckState puck;
-	MalletState human, robot;
-	int humanScore, robotScore;
-};
 
 // declarations
 Vec2 operator+(Vec2 a, Vec2 b);
@@ -53,6 +46,15 @@ void DrawGradientRect(double x, double y, double w, double h, const int topCol[3
 void DrawQuad(double x1, double y1, double x2, double y2, double x3, double y3, double x4, double y4);
 void DrawMallet(double cx, double cy, double rad, MalletCol mallet);
 double RandRange(double min, double max);
+
+// Screen scaling
+const int VIEW_MIN_WID = 1100;
+const int VIEW_MIN_HEI = 1240;
+
+double GetViewScale();
+void GetViewSize(int& wid, int& hei);
+void WindowToView(int& x, int& y);
+void SetViewProjection();
 
 // Sound
 bool InitSounds();

@@ -15,7 +15,7 @@ private:
     double minTheta1, minTheta2;
     double maxTheta1, maxTheta2;
     double maxJointSpeed;
-    Vec2 strikePoint, strikeDirection;
+    Vec2 strikeDirection;
     double strikeSpeed;
     MalletState paddle;
     TableConfig cfg;

@@ -30,7 +30,7 @@ struct PuckPath
 	std::vector<PuckSample> samples;
 };
 
-// Stand-in for the physics component's puck prediction, until physics provides one.
+// The opponent's puck prediction, using the same rules as Puck::Update in table_puck.cpp.
 // Advances a puck by dt with friction, the speed cap, and wall/goal-post bounces; no mallets.
 void StepFreePuck(PuckState &puck, const TableConfig &cfg, double dt);
 
@@ -60,10 +60,10 @@ public:
 		RECOVER
 	};
 
-	OpponentLogic(const TableConfig &cfg);
+	OpponentLogic(const TableConfig &config);
 
 	// Sets the DEFEND/ATTACK speed threshold
-	void SetDifficulty(Difficulty level);
+	void SetDifficulty(Difficulty newLevel);
 
 	// Aggressive: attack much faster incoming pucks.  This is for a robot that strikes fast and
 	// accurately (the arm); the mobile robot does better with the default cautious thresholds.
@@ -87,9 +87,9 @@ public:
 	// Defense line, candidate shots and the planned hit, for testing
 	void DrawDebug(void) const;
 
-	// Up to 25 possible shots from hitPoint into the human goal (5 aim points x 5 bounce routes).
+	// Up to 25 possible shots from puckPos into the human goal (5 aim points x 5 bounce routes).
 	// Sets dir, path and open (not blocked by the human mallet); PlanAttack sets reachable and cost.
-	std::vector<Shot> GenerateShots(Vec2 hitPoint, MalletState human) const;
+	std::vector<Shot> GenerateShots(Vec2 puckPos, MalletState human) const;
 
 	// Debug accessors for the test program
 	double GetAttackSpeed(void) const;
@@ -130,7 +130,7 @@ private:
 	bool InStrikeZone(Vec2 p) const;
 	bool InPocket(Vec2 p) const;
 	// Shots that get a slow puck out from near the robot's end wall
-	std::vector<Shot> GenerateDigShots(Vec2 hitPoint) const;
+	std::vector<Shot> GenerateDigShots(Vec2 puckPos) const;
 	double ContactDistance(const Robot &robot) const;
 };
 

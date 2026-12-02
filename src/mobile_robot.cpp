@@ -278,16 +278,6 @@ MalletState MobileRobot::GetPaddleState(void) const
     return paddle;
 }
 
-void MobileRobot::GetWheelSpeeds(double out[4]) const
-{
-    if (out == nullptr) {
-        return;
-    }
-    for (int i = 0; i < 4; ++i) {
-        out[i] = wheelSpeed[i];
-    }
-}
-
 void MobileRobot::Draw(void) const
 {
     // Robot chassis.
