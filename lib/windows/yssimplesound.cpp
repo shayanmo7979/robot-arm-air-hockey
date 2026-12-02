@@ -1410,7 +1410,7 @@ void YsSoundPlayer::APISpecificData::MainWindowFinder::SearchTopLevelWindow(HWND
 	{
 		char str[256];
 		GetWindowTextA(hWnd,str,255);
-		printf("hWnd=%08x Title=%s\n",(int)hWnd,str);
+		printf("hWnd=%p Title=%s\n",(void *)hWnd,str);
 		printf("IsVisible=%d\n",IsWindowVisible(hWnd));
 
 		RECT rc;

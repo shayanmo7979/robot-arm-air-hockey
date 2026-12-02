@@ -238,4 +238,10 @@ void PlayWinSound() { soundPlayer.PlayOneShot(winSnd); }
 void PlayLoseSound() { soundPlayer.PlayOneShot(loseSnd); }
 
 void KeepSoundsPlaying() { soundPlayer.KeepPlaying(); }
-void ShutdownSounds() { soundPlayer.End(); }
+void ShutdownSounds() {
+	YsSoundPlayer::SoundData* sounds[] = { &malletHitSnd, &wallHitSnd, &postHitSnd, &goalHumanSnd, &goalRobotSnd, &winSnd, &loseSnd };
+	for (YsSoundPlayer::SoundData* snd : sounds) {
+		snd->CleanUp();
+	}
+	soundPlayer.End();
+}

@@ -133,6 +133,11 @@ bool Puck::CollideWithMallet(const MalletState& m, const TableConfig& cfg) {
 
 	Vec2 n = (dist == 0) ? Vec2{ 0, 1 } : d * (1.0 / dist);   // from mallet to puck
 	s.pos = m.pos + n * minDist;                             // push out of overlap
+
+	// Keep the push-out inside the side walls, and inside the end walls outside the goal mouth
+	double goalLeft = cfg.width / 2 - cfg.goalWidth / 2, goalRight = cfg.width / 2 + cfg.goalWidth / 2;
+	s.pos.x = Clamp(s.pos.x, s.radius, cfg.width - s.radius);
+	if (s.pos.x <= goalLeft || s.pos.x >= goalRight) s.pos.y = Clamp(s.pos.y, s.radius, cfg.height - s.radius);
 	double vn = Dot(s.vel - m.vel, n);                       // closing speed along the normal
 	if (vn < 0) s.vel = s.vel - n * ((1 + cfg.malletRestitution) * vn);
 	return true;

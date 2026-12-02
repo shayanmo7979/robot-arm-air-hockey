@@ -21,6 +21,8 @@ Changes we made to the libraries (re-apply them if you replace these files with 
   terminal instead of the game.
 - `lib/macosx/fssimplewindowobjc.m` and `fssimplewindowcpp.cpp`: added `FsMakeFullScreenC`, which switches the
   window to macOS's native full screen (`toggleFullScreen`), and made `FsMakeFullScreen` call it (it was empty).
+- `lib/windows/yssimplesound.cpp`: a debug `printf` prints the window handle with `%p` and `(void *)hWnd` instead
+  of `%08x` and `(int)hWnd`. Casting a 64-bit pointer to `int` is an error in MinGW g++ (Visual Studio only warns).
 
 The game is laid out for a 1100 x 1240 area and scales down to fit smaller windows (`GetViewScale`, `GetViewSize`
 and `WindowToView` in `src/shared.h`). 
