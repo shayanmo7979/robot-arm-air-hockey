@@ -2,6 +2,7 @@
 
 #include "shared.h"          // Vec2, PuckState, TableConfig, PhysicsEvent
 
+// Puck 
 class Puck {
 public:
 	PuckState s;             // position, velocity, radius
@@ -16,16 +17,18 @@ private:
 	PhysicsEvent WallBounce(const TableConfig& cfg);
 };
 
+// Table
 class Table {
 private:
-	TableConfig cfg;       // width, height, goalWidth, friction, restitution, radii...
+	TableConfig cfg;       // width, height, goalWidth, friction, restitution, radii
 
 public:
 	const TableConfig& GetConfig() const;
 	void Draw() const;
-	void DrawCovers() const;					 // goal hoods (drawn after the puck)
+	void DrawCovers() const;					 
 };
 
+// Human mallet
 class HumanMallet {
 public:
 	MalletState s;           // position, velocity, radius
@@ -36,6 +39,7 @@ public:
 	void Draw() const;
 };
 
+// Master physics class for all movement updates
 class Physics {
 private:
 	Table table;

@@ -3,6 +3,8 @@
 #include "table_puck.h"
 #include "fssimplewindow.h"
 
+/*------------PUCK FUNCTIONS-----------------------*/
+// Reset puck function
 void Puck::Reset(Vec2 startPos, const TableConfig& cfg) {
 	// Place the puck at startPos, stopped
 	s.pos = startPos;
@@ -10,12 +12,15 @@ void Puck::Reset(Vec2 startPos, const TableConfig& cfg) {
 	s.radius = cfg.puckRadius;
 }
 
+// Function to detect puck bouncing off goal post and update physics
 bool Puck::EdgeBounce(Vec2 edge, const TableConfig& cfg) {
 	Vec2 d = s.pos - edge;
 	double dist = Length(d);
 
+	// No post collision
 	if (dist > s.radius || dist == 0) return false;
 
+	// Reflect puck off post
 	else {
 		Vec2 n = d / dist;
 		s.pos = edge + n * s.radius;
@@ -27,9 +32,11 @@ bool Puck::EdgeBounce(Vec2 edge, const TableConfig& cfg) {
 		}
 	}
 
+	// No post collision
 	return false;
 }
 
+// Wallbounce physics and velocity update
 PhysicsEvent Puck::WallBounce(const TableConfig& cfg) {
 
 	double cent = cfg.width / 2;
@@ -96,24 +103,26 @@ PhysicsEvent Puck::WallBounce(const TableConfig& cfg) {
 	return event;
 }
 
+// Update puck position and velocity (master function)
 PhysicsEvent Puck::Update(double dt, const TableConfig& cfg) {
-	// 1. Friction slows the puck
+	// Friction slows the puck
 	s.vel = s.vel * exp(-cfg.friction * dt);
 
-	// 2. Cap the speed, stop at threshold
+	// Cap the speed, stop at threshold
 	if (Length(s.vel) > cfg.maxPuckSpeed) {
 		s.vel = Normalize(s.vel) * cfg.maxPuckSpeed;
 	}
 
 	if (Length(s.vel) < cfg.restThreshold) s.vel = { 0, 0 };
 
-	// 3. Move
+	// Move
 	s.pos = s.pos + s.vel * dt;
 
-	// 4. Check walls and goals return what happened
+	// Check walls and goals return what happened
 	return WallBounce(cfg);
 }
 
+// Detect mallet collisions and update based on mallet velocity
 bool Puck::CollideWithMallet(const MalletState& m, const TableConfig& cfg) {
 	Vec2 d = s.pos - m.pos;
 	double dist = Length(d);
@@ -129,11 +138,15 @@ bool Puck::CollideWithMallet(const MalletState& m, const TableConfig& cfg) {
 	return true;
 }
 
+// Draw puck as black circle
 void Puck::Draw() const {
 	glColor3ub(0, 0, 0);
 	DrawCircle(TABLE_OX + s.pos.x, TABLE_OY + s.pos.y, s.radius);
 }
 
+
+/*-------------TABLE FUNCTIONS-----------------------------*/
+// Config getter
 const TableConfig& Table::GetConfig() const { return cfg; }
 
 
@@ -148,8 +161,7 @@ static void DrawHalfDisc(double cx, double cy, double r, int dir) {
 	glEnd();
 }
 
-
-// Red ring with a light center and a small red dot, used for the face-off circles
+// Red ring with a light center and a small red dot, used for the face-off circles on table
 static void DrawFaceoff(double x, double y) {
 	glColor3ub(225, 120, 120);
 	DrawCircle(x, y, 26);
@@ -159,6 +171,7 @@ static void DrawFaceoff(double x, double y) {
 	DrawCircle(x, y, 6);
 }
 
+// Full table draw function, redraws before puck at each frame
 void Table::Draw() const {
 	double x1 = TABLE_OX, y1 = TABLE_OY;
 	double x2 = TABLE_OX + cfg.width, y2 = TABLE_OY + cfg.height;
@@ -179,7 +192,7 @@ void Table::Draw() const {
 	glColor3ub(105, 112, 132);
 	DrawRoundedRect(x1 - board + 5, y1 - board + 5, x2 + board - 5, y2 + board - 5, true, 26);
 
-	// White panels set into the frame
+	// White side panels
 	glColor3ub(245, 248, 255);
 	const double pad = 9, panelLen = 90, gap = 30;
 
@@ -199,11 +212,11 @@ void Table::Draw() const {
 		DrawRect(x, y2 + pad, x + panelLen, y2 + board - pad, true);
 	}
 
-	// Playing surface
+	// Rink background
 	glColor3ub(242, 246, 252);
 	DrawRect(x1, y1, x2, y2, true);
 
-	// Blue goal creases (washed out)
+	// Blue goal creases 
 	double creaseR = cfg.goalWidth / 2.0 + 25;
 	glColor3ub(130, 165, 225);
 	DrawHalfDisc(cx, y1, creaseR, 1);
@@ -212,14 +225,14 @@ void Table::Draw() const {
 	DrawHalfDisc(cx, y1, creaseR - 5, 1);
 	DrawHalfDisc(cx, y2, creaseR - 5, -1);
 
-	// Blue service lines (washed out)
+	// Blue service lines 
 	double blueTop = y1 + cfg.height * 0.30;
 	double blueBot = y1 + cfg.height * 0.70;
 	glColor3ub(130, 165, 225);
 	DrawRect(x1, blueTop - 3, x2, blueTop + 3, true);
 	DrawRect(x1, blueBot - 3, x2, blueBot + 3, true);
 
-	// Center face-off circle, then the red center line on top (washed out)
+	// Center face-off circle, then the red center line on top 
 	glColor3ub(225, 120, 120);
 	DrawCircle(cx, cy, 72);
 	glColor3ub(242, 246, 252);
@@ -227,7 +240,7 @@ void Table::Draw() const {
 	glColor3ub(225, 120, 120);
 	DrawRect(x1, cy - 3, x2, cy + 3, true);
 
-	// Four face-off circles: two columns, rows mirrored around the center line
+	// Four face-off circles
 	double leftX = x1 + cfg.width * 0.25;
 	double rightX = x1 + cfg.width * 0.75;
 	double rowTop = (y1 + blueTop) / 2.0;             // between top wall and top blue line
@@ -251,6 +264,7 @@ void Table::Draw() const {
 	glLineWidth(1.0f);
 }
 
+// Goal covers drawn separately as rectangles after the puck so the puck is hidden after scoring
 void Table::DrawCovers() const {
 	double x1 = TABLE_OX, y1 = TABLE_OY;
 	double x2 = TABLE_OX + cfg.width, y2 = TABLE_OY + cfg.height;
@@ -271,7 +285,8 @@ void Table::DrawCovers() const {
 }
 
 
-// Human Mallet Functions 
+/*------------------Human Mallet Functions---------------*/ 
+// Reset to service position
 void HumanMallet::Reset(const TableConfig& cfg) {
 	s.radius = cfg.malletRadius;
 	s.pos = { cfg.width / 2, cfg.height * 0.85 };
@@ -307,6 +322,7 @@ void HumanMallet::Update(double dt, int mouseX, int mouseY, const TableConfig& c
 
 }
 
+// Draw mallet blue with universal function
 void HumanMallet::Draw() const {
 	double cx = s.pos.x + TABLE_OX;
 	double cy = s.pos.y + TABLE_OY;
@@ -314,12 +330,15 @@ void HumanMallet::Draw() const {
 	DrawMallet(cx, cy, s.radius, BLUE);
 }
 
+/*------------------Physics Class Functions-------------*/
+// Constructor
 Physics::Physics() {
 	const TableConfig& cfg = table.GetConfig();
 	puck.Reset({ cfg.width / 2, cfg.height / 2 }, cfg);
 	human.Reset(cfg);
 }
 
+// Puck reset to side that was scored on
 void Physics::ResetPuck(PhysicsEvent lastGoal) {
 	const TableConfig& cfg = table.GetConfig();
 	// Serve to the side that was just scored on, or the center if unknown
@@ -328,6 +347,7 @@ void Physics::ResetPuck(PhysicsEvent lastGoal) {
 	if (lastGoal == EV_GOAL_ROBOT) y = cfg.height * 0.65;   // robot scored, human serves
 	Vec2 spawn = { cfg.width / 2, y };
 
+	// If the human mallet overlaps with center spawn, spawn to one side to avoid instant scoring
 	MalletState hm = human.GetState();
 	double minDist = cfg.puckRadius + cfg.malletRadius + 20;
 	if (Length(hm.pos - spawn) < minDist) {
@@ -337,9 +357,11 @@ void Physics::ResetPuck(PhysicsEvent lastGoal) {
 	puck.Reset(spawn, cfg);
 }
 
+// Physics step, use substeps to smoothly update human mallet and detect collisions of puck
 PhysicsEvent Physics::Step(double dt, int mouseX, int mouseY, const MalletState& robotMallet) {
 	const TableConfig& cfg = table.GetConfig();
 
+	// Max substep 0.002
 	int n = (int)ceil(dt / 0.002);
 	if (n < 1) n = 1;
 
@@ -347,6 +369,7 @@ PhysicsEvent Physics::Step(double dt, int mouseX, int mouseY, const MalletState&
 
 	PhysicsEvent result = EV_NONE;
 
+	// Update based on collisions
 	for (int i = 0; i < n; ++i) {
 		human.Update(subdt, mouseX, mouseY, cfg);
 		PhysicsEvent e = puck.Update(subdt, cfg);
@@ -363,7 +386,7 @@ PhysicsEvent Physics::Step(double dt, int mouseX, int mouseY, const MalletState&
 	return result;
 }
 
-
+// Draw all 
 void Physics::Draw() const {
 	table.Draw();
 	puck.Draw();

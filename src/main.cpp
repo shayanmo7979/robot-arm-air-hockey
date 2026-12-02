@@ -23,13 +23,17 @@ const double GAME_OVER_PAUSE = 12.0;         // seconds the result stays up befo
 const int NUM_SUBSTEP = 4;                  // robot + physics sub-steps per frame, so the paddle velocity is smooth
 const double PREDICT_HORIZON = 2.0;         // seconds of puck path the opponent looks ahead
 const double PREDICT_DT = 1.0 / 120.0;      // spacing of the predicted puck samples
-const double SOUND_COOLDOWN = 0.1;          // minimum gap between wall/post hit sounds
+
 
 const int ARM_OVERHANG = 230;               // room above the table for the arm's elbow
 const int BOTTOM_MARGIN = 30;
 const int SIDE_MARGIN = 20;
 const int PANEL_GAP = 40;                   // space between the table and the score panel
 const int PANEL_WID = 460;
+
+// Sound 
+const double MALLET_SOUND_COOLDOWN = 0.1;   // minimum gap between mallet hit sounds
+const double SOUND_COOLDOWN = 0.1;          // minimum gap between wall/post hit sounds
 
 class GameScreen
 {
@@ -52,7 +56,8 @@ public:
 	bool gameOver = false;
 	const char* message = "";
 	bool showDebug = false;                 // D key: opponent's defense line, shots and target
-	double soundCooldown = 0.0;             // stops wall/post hit sounds from machine-gunning
+	double soundCooldown = 0.0;             // stops hit sounds from rapid repeat
+	double malletSoundCooldown = 0.0;
 
 	GameScreen();
 	void Initialize(TitleScreen::RobotChoice choice, Difficulty level);
@@ -177,6 +182,7 @@ void GameScreen::RunOneStep(void)
 void GameScreen::PlayOneStep(double dt)
 {
 	soundCooldown -= dt;
+	malletSoundCooldown -= dt;
 
 	PuckState puck = physics.GetPuck().s;
 	MalletState human = physics.GetHumanState();
@@ -207,10 +213,14 @@ void GameScreen::PlayOneStep(double dt)
 			OnGoal(ev);
 			return;
 		}
-		if (ev == EV_MALLET_HIT)
+
+		// Play sounds for collisions that occur
+		if (ev == EV_MALLET_HIT && malletSoundCooldown <= 0.0)
 		{
 			PlaySoundForEvent(ev);
+			malletSoundCooldown = MALLET_SOUND_COOLDOWN;
 		}
+
 		else if ((ev == EV_WALL_HIT || ev == EV_POST_HIT) && soundCooldown <= 0.0)
 		{
 			PlaySoundForEvent(ev);

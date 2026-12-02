@@ -91,55 +91,57 @@ void DrawQuad(double x1, double y1, double x2, double y2,
 	glEnd();
 }
 
-// Shaded top-down mallet. (cx, cy) are in the caller's current drawing coordinates.
+// Shaded top-down mallet (cx, cy) are in the caller's current drawing coordinates
 void DrawMallet(double cx, double cy, double r, MalletCol mallet) {
 
-
+	// Player mallet
 	if (mallet == BLUE) {
-		// 1. Shadow, small offset down and right (same for both colors)
+		// Shadow, small offset down and right 
 		glColor3ub(150, 150, 150);
 		DrawCircle(cx + r * 0.08, cy + r * 0.08, r);
 
-		// 2. Outer base
+		// Outer base
 		glColor3ub(0, 0, 110);
 		DrawCircle(cx, cy, r);
 
-		// 3. Rim
+		// Rim
 		glColor3ub(40, 60, 220);
 		DrawCircle(cx, cy, r * 0.92);
 
-		// 4. Flat top
+		// Flat top
 		glColor3ub(0, 0, 160);
 		DrawCircle(cx, cy, r * 0.72);
 
-		// 5. Knob
+		// Knob
 		glColor3ub(30, 70, 255);
 		DrawCircle(cx, cy, r * 0.40);
 
-		// 6. Knob edge, then a small highlight (the only other offset)
+		// Knob edge, then a small highlight for 3d effect
 		glColor3ub(0, 30, 170);
 		DrawCircle(cx, cy, r * 0.22);
 		glColor3ub(150, 190, 255);
 		DrawCircle(cx - r * 0.06, cy - r * 0.06, r * 0.10);
 	}
+
+	// Robot mallet, no shadow (taken care of by those drawing functions)
 	else {
-		// 2. Outer base
+		// Outer base
 		glColor3ub(110, 0, 0);
 		DrawCircle(cx, cy, r);
 
-		// 3. Rim
+		// Rim
 		glColor3ub(220, 60, 40);
 		DrawCircle(cx, cy, r * 0.92);
 
-		// 4. Flat top
+		// Flat top
 		glColor3ub(160, 0, 0);
 		DrawCircle(cx, cy, r * 0.72);
 
-		// 5. Knob
+		// Knob
 		glColor3ub(255, 70, 30);
 		DrawCircle(cx, cy, r * 0.40);
 
-		// 6. Knob edge, then a small highlight
+		// Knob edge, then a small highlight
 		glColor3ub(170, 30, 0);
 		DrawCircle(cx, cy, r * 0.22);
 		glColor3ub(255, 190, 150);
@@ -191,6 +193,7 @@ void SetViewProjection() {
 static YsSoundPlayer soundPlayer;
 static YsSoundPlayer::SoundData malletHitSnd, wallHitSnd, postHitSnd, goalHumanSnd, goalRobotSnd, winSnd, loseSnd;
 
+// Load single sound and return error message if failed to load or confirmation that sound loaded
 static bool LoadOne(YsSoundPlayer::SoundData& snd, const char* path) {
 	if (YSOK != snd.LoadWav(path)) {
 		printf("Sound FAILED to load: %s\n", path);
@@ -200,6 +203,7 @@ static bool LoadOne(YsSoundPlayer::SoundData& snd, const char* path) {
 	return true;
 }
 
+// Load sounds from assets folder
 bool InitSounds() {
 	soundPlayer.MakeCurrent();
 	soundPlayer.Start();
@@ -215,6 +219,7 @@ bool InitSounds() {
 	return ok;
 }
 
+// Play collision sound based on collision event with oneshot player
 void PlaySoundForEvent(PhysicsEvent e) {
 	switch (e) {
 	case EV_MALLET_HIT: soundPlayer.PlayOneShot(malletHitSnd); break;
@@ -226,7 +231,10 @@ void PlaySoundForEvent(PhysicsEvent e) {
 	}
 }
 
+// One shot the win sound
 void PlayWinSound() { soundPlayer.PlayOneShot(winSnd); }
+
+// One shot the lose sound
 void PlayLoseSound() { soundPlayer.PlayOneShot(loseSnd); }
 
 void KeepSoundsPlaying() { soundPlayer.KeepPlaying(); }
